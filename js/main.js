@@ -266,7 +266,7 @@ function updBar(onTap) {
   u.onclick = onTap;
 }
 if (!NATIVE) {
-  window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEv = ev; if (R.tab === 'learn' && !R.sub) { const keep = ST.view; ST.view = PANEL.learn; const b = $('install'); if (b) b.remove(); PANEL.learn.insertAdjacentHTML('beforeend', installHtml()); bindInstall(); ST.view = keep; } });
+  window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEv = ev; if (R.tab === 'learn' && !R.sub) { const keep = ST.view; ST.view = PANEL.learn; const b = $('install'); if (b) b.remove(); const af = $('about-foot'); if (af) af.insertAdjacentHTML('beforebegin', installHtml()); else PANEL.learn.insertAdjacentHTML('beforeend', installHtml()); bindInstall(); ST.view = keep; } });
   window.addEventListener('appinstalled', () => { track('appinstalled'); installGone(); });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     const had = !!navigator.serviceWorker.controller;

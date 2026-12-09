@@ -428,7 +428,8 @@ function openWelcome(step) {
   if (step === 0) {
     body = '<div class="hero">הארמית של מסכת שבת, מילה אחרי מילה</div>' +
       '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (STUDY_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות והדף שבו כל מילה מופיעה לראשונה.</p>' +
-      '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>';
+      '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>' +
+      '<p class="small about-link"><a href="/about.html">מה זה פשיטא? אודות ושאלות נפוצות</a></p>';
     foot = '<button class="btn wide" id="o-next">הבא</button>';
   } else if (step === 1) {
     const at = welcome.daf || (SC.by === 'daf' ? SC.d1 : 2);

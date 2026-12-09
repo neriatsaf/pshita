@@ -128,6 +128,8 @@ function renderLearn() {
   const pgo = $('prep-go'); if (pgo) pgo.onclick = () => { const d = pd ? +pd.value : prepDaf(); S.settings.prepDaf = d; save(); track('prep_open', { daf: d, scope: SC.by }); openPrep(d); };
   shieldNotice(); backupNote();
   ST.view.insertAdjacentHTML('beforeend', installHtml()); bindInstall();
+  /* a real link to about.html in the rendered home screen, for new and returning users and for search engines */
+  ST.view.insertAdjacentHTML('beforeend', '<p class="small muted credit about-foot" id="about-foot"><a href="/about.html">אודות פשיטא ושאלות נפוצות</a></p>');
   $('go').onclick = () => startSession();
   $('sc-open').onclick = () => openScope(renderLearn);
   $('learn-help').onclick = openLearnHelp;

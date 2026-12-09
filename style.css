@@ -675,6 +675,9 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .ctx mark{background:var(--gold-soft);color:var(--ink);font-weight:700;border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--gold)}
 .detail .ctx{margin:6px 0 10px}
 .credit{font-size:.75rem;opacity:.85;border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.about-foot{text-align:center;margin-top:16px}
+.about-foot a,.about-link a{color:var(--brand);font-weight:700;display:inline-block;padding:10px 4px;min-height:44px;box-sizing:border-box}
+.about-link{margin:0}
 .sync-mail{text-align:right;margin-top:-4px;word-break:break-all}
 /* "איפה בגמרא?" opening screen (1.9): one mode, the scoring as a table so no number wraps beside a full stop */
 .locintro{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px;margin-top:12px;display:flex;flex-direction:column;gap:10px}
