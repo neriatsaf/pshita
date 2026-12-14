@@ -82,9 +82,9 @@ function rootLeak(ans, clue) {
    ending ן ין יהן for ם ים יהם (עיניהן: עיניהם, אגוזין: אגוזים). Such a word is Hebrew, not the Aramaic of the Gemara, and the
    crossword never asks for it. The key leaves out ו and י, makes the final letters plain and reads a last נ as מ.
    The callers ask it of the expanded store only (the chosen store and the concepts are never left out by it), and the words
-   of HE_KEEP are Aramaic or Talmudic forms of their own that only look so (פריש, אריך, ביך, אבוהון, נייחן, לרכוכי...).
+   of HE_KEEP are Aramaic or Talmudic forms of their own that only look so (פריש, ביך, אבוהון, נייחן, לרכוכי...).
    An entry whose meaning is more than one word (חכים: "מחכים, נעשה חכם") is never caught, and needs no place in the list */
-const HE_KEEP = new Set(('פריש אריך ביך ידיע תשעין חכימת אבוהון נייחן תלמידיהון אבוך הוית אמרית קריבית שאילית קבעית ידעיתון תרצת שליף פסיל שליט טריד סתיר חליש קביע צליל זקיף מהיל חתים פשיט גביל לקיט גניב סביל נגיב נקיל מית טב ניגזר ניגמור ניפרוס ותיפשיט מיגליין גליין מיפקיד מידביק מיגבל מיסתכן מיקיל מישך מידק מצלח מסרח מקפד מפקר פנק כוויץ לינק וקביר לרכוכי לקרורי לקבולי לזילזולי להרהורי מזוני בחמימי חרדלי נרדי עפרי ארנקי בנייני בישולי ספוקי טיבותיך שקיך אחריני חברין לידן ידעין נבחין כאיבין הוויין מאיסן').split(' '));
+const HE_KEEP = new Set(('פריש ביך ידיע תשעין חכימת אבוהון נייחן תלמידיהון אבוך הוית אמרית קריבית שאילית קבעית ידעיתון תרצת שליף פסיל שליט טריד סתיר חליש קביע צליל זקיף מהיל חתים פשיט גביל לקיט גניב סביל נגיב נקיל מית טב ניגזר ניגמור ניפרוס ותיפשיט מיגליין גליין מיפקיד מידביק מיגבל מיסתכן מיקיל מישך מצלח מסרח מקפד מפקר כוויץ לינק וקביר לרכוכי לקרורי לקבולי לזילזולי להרהורי מזוני בחמימי חרדלי נרדי עפרי ארנקי בנייני בישולי ספוקי טיבותיך שקיך אחריני לידן ידעין נבחין כאיבין הוויין מאיסן').split(' '));
 const heKey = w => { let k = String(w).replace(/[\u0591-\u05C7]/g, '').replace(/[ךםןףץ]/g, c => FIN[c]).replace(/[וי]/g, ''); if (k.endsWith('נ')) k = k.slice(0, -1) + 'מ'; return k; };
 function plainHebrew(w, gloss) {
   const a = String(w).replace(/[\u0591-\u05C7]/g, '').trim(), g = String(gloss).replace(/[\u0591-\u05C7]/g, '').trim();
