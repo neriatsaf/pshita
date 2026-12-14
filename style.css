@@ -678,6 +678,9 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .about-foot{text-align:center;margin-top:16px}
 .about-foot a,.about-link a{color:var(--brand);font-weight:700;display:inline-block;padding:10px 4px;min-height:44px;box-sizing:border-box}
 .about-link{margin:0}
+.home-about{margin:4px 0 12px;font-size:.85rem;color:var(--muted)}
+.home-about summary{text-align:center;cursor:pointer;color:var(--brand);font-weight:700;padding:10px 4px;min-height:44px;box-sizing:border-box;list-style-position:inside}
+.home-about p{margin:0 0 8px;line-height:1.6}
 .sync-mail{text-align:right;margin-top:-4px;word-break:break-all}
 /* "איפה בגמרא?" opening screen (1.9): one mode, the scoring as a table so no number wraps beside a full stop */
 .locintro{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px;margin-top:12px;display:flex;flex-direction:column;gap:10px}

@@ -99,6 +99,8 @@ function openPrep(pick) {
   const ps = $('pr-scope'); if (ps) ps.onclick = () => { closeSheet(); openScope(renderLearn); };
   const nx = $('pr-next'); if (nx) nx.onclick = () => { S.settings.prepDaf = d + 1; save(); const sl = ST.view.querySelector('#prep-d'); if (sl) sl.value = String(d + 1); openPrep(d + 1); };
 }
+/* the folded intro at the end of the home screen (1.18.5); keep it the same as the one in index.html (t53 checks) */
+const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,682 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. אפשר להתכונן לדף מסוים לפני השיעור או החברותא, ולתרגל בחידון מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
 function renderLearn() {
   const list = scopeItems(), st = stats(list), room = Math.max(0, S.settings.newPerDay - newToday());
   const seg = [['var(--soft)', st.fresh], ['var(--gold)', st.boxes[0] + st.boxes[1]], ['var(--brand)', st.boxes[2] + st.boxes[3]], ['var(--good)', st.boxes[4] + st.boxes[5] + st.boxes[6]]];
@@ -130,6 +132,9 @@ function renderLearn() {
   ST.view.insertAdjacentHTML('beforeend', installHtml()); bindInstall();
   /* a real link to about.html in the rendered home screen, for new and returning users and for search engines */
   ST.view.insertAdjacentHTML('beforeend', '<p class="small muted credit about-foot" id="about-foot"><a href="/about.html">אודות פשיטא ושאלות נפוצות</a></p>');
+  /* 1.18.5: a short, folded "what is Pshita" under the about link, the same text as the static one in index.html, so the
+     rendered home page holds real text for search engines (Search Console: crawled, currently not indexed) */
+  ST.view.insertAdjacentHTML('beforeend', HOME_ABOUT);
   $('go').onclick = () => startSession();
   $('sc-open').onclick = () => openScope(renderLearn);
   $('learn-help').onclick = openLearnHelp;
