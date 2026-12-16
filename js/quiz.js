@@ -1,6 +1,6 @@
 /* פשיטא: the quiz tab: the quiz on words and concepts, and the content quiz on the course of the sugyot */
 import './dict.js';   /* first: keeps the modules running in order */
-import { $, CN, D, pickBtn, pickPereks, pickSheet, pkText, PEREKS, S, SC, ST, afterHtml, bindScope, bindSeg, dafName, dafNum, dpRangeBind, dpRangeHtml, esc, isDue, lazyHas, makeCQuestion, makeQuestion, need, noteAnswer, optionsHtml, ordPk, pid, pkOf, promptHtml, qCard, sample, save, saveSc, scopeHtml, scopeItems, shuffle, toast, track } from './state.js';
+import { $, CN, D, sfLink, sfPage, pickBtn, pickPereks, pickSheet, pkText, PEREKS, S, SC, ST, afterHtml, bindScope, bindSeg, dafName, dafNum, dpRangeBind, dpRangeHtml, esc, isDue, lazyHas, makeCQuestion, makeQuestion, need, noteAnswer, optionsHtml, ordPk, pid, pkOf, promptHtml, qCard, sample, save, saveSc, scopeHtml, scopeItems, shuffle, toast, track } from './state.js';
 import { doneButtons, reviewHtml } from './learn.js';
 import { pickFresh, pushRecent, quizTally } from './core.js';
 import { drillOn } from './dict.js';
@@ -138,7 +138,7 @@ function renderQuizReview() {
 let CTOPICS = [], CT = [], CT_D0 = 2, CT_D1 = 2;
 function ctInit() {
   CTOPICS = (window.CTOPICS || []).map(t => Array.isArray(t) ? { n: t[0], pk: t[1] } : { n: t, pk: -1 });
-  CT = (window.CQ || []).map((r, i) => ({ i, a: r[0], t: r[1], lv: r[2], q: r[3], ans: r[4], dis: [r[5], r[6], r[7]], quote: r[8], src: r[9], basis: r[10], note: r[11], pk: Number.isInteger(r[12]) ? r[12] : pkOf(r[0]) }));
+  CT = (window.CQ || []).map((r, i) => ({ i, a: r[0], t: r[1], lv: r[2], q: r[3], ans: r[4], dis: [r[5], r[6], r[7]], quote: r[8], src: r[9], basis: r[10], note: r[11], ref: (window.CQREF || [])[i] || sfPage(r[0]), pk: Number.isInteger(r[12]) ? r[12] : pkOf(r[0]) }));
   CT_D0 = CT.length ? dafNum(Math.min.apply(null, CT.map(x => x.a))) : 2; CT_D1 = CT.length ? dafNum(Math.max.apply(null, CT.map(x => x.a))) : 2;
   restoreTq();
 }
@@ -215,7 +215,7 @@ function tqDrill(list, replace) {
 }
 /* once an answer is chosen, the source is shown under the answers: where it is, the words of the Mishnah or the Gemara, and a note when there is one */
 function ctAfterHtml(x) {
-  return '<div class="explain"><span class="label">המקור</span><p class="quote">' + esc(x.quote) + '</p><span class="src">' + esc(ctSource(x)) + '</span>' +
+  return '<div class="explain"><span class="label">המקור</span><p class="quote">' + esc(x.quote) + '</p><span class="src">' + esc(ctSource(x)) + '</span> ' + sfLink(x.ref) +
     (x.note ? '<p class="cfull">' + esc(x.note) + '</p>' : '') +
     (x.basis === 1 ? '<span class="src">התשובה נשענת על פירוש רש"י.</span>' : x.basis === 2 ? '<span class="src">התשובה מנוסחת כפירוש, ואינה לשון המקור.</span>' : '') + '</div>';
 }
