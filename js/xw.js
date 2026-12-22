@@ -760,6 +760,9 @@ function xwKeys(kb) {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => kb.addEventListener(t, up));
   kb.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || performance.now() - at < 1000) return; hit(b); });
 }
+/* the reader put the cursor on this very cell (a tap, an arrow, a deletion), so the next key belongs here, even when it equals a
+   locked letter before it: in "בבא" with the first ב locked, a tap on the second cell and then ב did nothing (until 1.18.11) */
+function xwHere() { const g = ST.xg; g._tp = { act: g.act, cur: g.cur, i: g.b.words[g.act].cells.indexOf(g.cur) }; }
 /* a tap on a definition selects the word of the half that was touched; a tap elsewhere in the cell moves between its words */
 function xwTap(k, wi) {
   if (ST.xg) ST.xg._tp = null;   /* a tap, a deletion or a cleared word starts the typing point again from the cursor */
@@ -773,6 +776,7 @@ function xwTap(k, wi) {
     if (k === g.cur && ws.length > 1) g.act = ws.find(i => i !== g.act);   /* a second tap on a crossing turns the direction */
     else if (ws.indexOf(g.act) < 0) { const same = ws.find(i => b.words[i].h === b.words[g.act].h); g.act = same !== undefined ? same : ws[0]; }
     g.cur = k;
+    xwHere();
   }
   xwPatch(); xwSaveSoon();
 }
@@ -840,11 +844,11 @@ function xwDel() {
   if (ST.xg) ST.xg._tp = null;   /* a tap, a deletion or a cleared word starts the typing point again from the cursor */
   const g = ST.xg, k = g.cur;
   if (g.done) return;
-  if (g.typed[k] && !xwKeep(k)) { g.typed[k] = ''; g.bad.delete(k); xwPatch(); xwSaveSoon(); return; }
+  if (g.typed[k] && !xwKeep(k)) { g.typed[k] = ''; g.bad.delete(k); xwHere(); xwPatch(); xwSaveSoon(); return; }
   const w = g.b.words[g.act];
   let j = w.cells.indexOf(k) - 1;
   while (j >= 0 && xwKeep(w.cells[j])) j--;
-  if (j >= 0) { const p = w.cells[j]; g.cur = p; g.typed[p] = ''; g.bad.delete(p); }
+  if (j >= 0) { const p = w.cells[j]; g.cur = p; g.typed[p] = ''; g.bad.delete(p); xwHere(); }
   xwPatch(); xwSaveSoon();
 }
 /* clear the letters of the active word, except those a hint revealed and those shared with a crossing word already solved */
@@ -1023,7 +1027,7 @@ function xwArrow(dr, dc) {
     const k = r * b.C + c; if (!b.L[k]) continue;
     const ws = g.cw[k], h = dc !== 0;
     if (ws.indexOf(g.act) < 0 || b.words[g.act].h !== h) { const same = ws.find(i => b.words[i].h === h); g.act = same !== undefined ? same : ws.indexOf(g.act) >= 0 ? g.act : ws[0]; }
-    g.cur = k; g._tp = null; xwPatch(); xwSaveSoon(); return;
+    g.cur = k; xwHere(); xwPatch(); xwSaveSoon(); return;
   }
 }
 function xwWordStep(back) {
@@ -1046,7 +1050,7 @@ document.addEventListener('keydown', ev => {
   else if (k === 'ArrowUp') { ev.preventDefault(); xwArrow(-1, 0); }
   else if (k === 'ArrowDown') { ev.preventDefault(); xwArrow(1, 0); }
   else if (k === 'Enter' || k === 'Tab') { ev.preventDefault(); xwWordStep(ev.shiftKey); }
-  else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); ST.xg._tp = null; xwPatch(); xwSaveSoon(); } }
+  else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); xwHere(); xwPatch(); xwSaveSoon(); } }
 });
 
 export { BK, SHARE_SVG, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareImageCard, shareLink, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCardData, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
