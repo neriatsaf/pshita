@@ -2,6 +2,7 @@
 import './learn.js';   /* first: keeps the modules running in order */
 import { norm, stripPrefix } from './rules.js';
 import { $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
+import { TERMS, termKey, termOf } from './terms.js';
 import { makeQ } from './quiz.js';
 import { R, nav } from './main.js';
 
@@ -62,7 +63,27 @@ function dictRows() {
 let dictKind = 'words';
 function kindSeg(id, kind) {
   return '<div class="seg" id="' + id + '"><button data-v="words" aria-pressed="' + (kind === 'words') + '">מילים וביטויים</button>' +
-    '<button data-v="concepts" aria-pressed="' + (kind === 'concepts') + '">מושגים</button></div>';
+    (CN.length ? '<button data-v="concepts" aria-pressed="' + (kind === 'concepts') + '">מושגים</button>' : '') +
+    '<button data-v="translate" aria-pressed="' + (kind === 'translate') + '">תרגום</button></div>';
+}
+/* a text sent from the box on the home screen (learn.js) opens in the translation part */
+let trText = '';
+function openTranslate(q) { dictKind = 'translate'; trText = q; nav('dict'); }
+/* the translation box (1.19, translate.js): loaded when first opened; q: a text to start with */
+function renderTr(q) {
+  dictKind = 'translate';
+  ST.view.innerHTML = kindSeg('dkind', 'translate') + '<div class="trbox" id="trbox"><p class="loading">טוען...</p></div>';
+  bindSeg('dkind', v => { dictKind = v; renderDict(); });
+  const box = $('trbox');
+  import('./translate.js').then(m => { if (box.isConnected) m.renderTranslate(box, q); }, () => { box.innerHTML = '<p class="loading">לא הצלחתי לטעון את התרגום. בדקו את החיבור לרשת ונסו שוב.</p>'; });
+}
+/* a search of a few words is a text to translate, not an entry */
+function trOffer(q) { const n = q ? q.split(' ').length : 0; return n > 1 ? '<button class="btn line wide" id="dtr">תרגום של "' + esc(dict.q.trim()) + '"</button>' : ''; }
+function bindOffer() { const b = $('dtr'); if (b) b.onclick = () => renderTr(dict.q.trim()); }
+/* an entry opened from the translation box, in its own list (words or concepts) */
+function openEntry(e) {
+  dictKind = e.cn ? 'concepts' : 'words'; dict.q = e.w; dict.filter = 'all'; dict.sort = 'freq'; dict.limit = DICT_STEP; dict.editing = false; cdict.editing = false;
+  cdict.topic = -1; dict.open = e.cn ? null : e.w; cdict.open = e.cn ? e.i : null; renderDict(); ST.view.scrollTop = 0;
 }
 const cdict = { sort: 'topic', topic: -1, open: null, editing: false };
 function cRows() {
@@ -100,6 +121,19 @@ function countText(kind, q, n, m) {
   const res = k => k === 1 ? 'תוצאה אחת' : k + ' תוצאות';
   return a + ': ' + res(n) + '. ' + b + ': ' + res(m) + '.';
 }
+/* the role of a term of the discussion and how it is used (terms.js); role: another one than its usual, in this place */
+function roleHtml(t, role) { const r = role === undefined ? t.role : role; return '<p class="role">' + (r ? '<b>' + esc(r) + '.</b> ' : '') + esc(t.text) + '</p>'; }
+/* the terms that are no entry of the dictionary are found by the search too, on top, as an explanation only: they are not studied
+   and not counted */
+let loneTerms = null;
+function termRows(text) {
+  const q = termKey(text); if (q.length < 2) return [];
+  if (!loneTerms) { const has = new Set(D.concat(CN).map(e => termOf(e.w, ...(e.v || []))).filter(Boolean)); loneTerms = TERMS.filter(t => !has.has(t)); }
+  return loneTerms.filter(t => [t.w].concat(t.alt).some(w => (' ' + termKey(w)).includes(' ' + q))).sort((a, b) => (termKey(b.w) === q) - (termKey(a.w) === q)).slice(0, 5);
+}
+function termsHtml(rows) { return rows.length ? '<div class="otherhead"><b>מונחי הסוגיה</b><span>' + rows.length + '</span></div>' + rows.map(t => '<div class="termrow"><b>' + esc(t.w) + '</b>' + roleHtml(t) + '</div>').join('') : ''; }
+/* what stands above the results: the offer to translate, and the terms */
+function topHtml(q, found) { const t = q ? termRows(dict.q) : []; if (t.length && !found) $('dcount').textContent = ''; return trOffer(q) + termsHtml(t); }
 function refill() { if (dictKind === 'concepts' && CN.length) fillCDict(); else fillDict(); }
 /* a tap on any card, from either store, opens it in place. One card is open at a time */
 function bindItem(el) {
@@ -145,7 +179,7 @@ function renderCDict() {
     (dict.more ? '<div class="dopts"><div class="seg" id="dsort"><button data-v="topic" aria-pressed="' + (cdict.sort === 'topic') + '">לפי נושאים</button><button data-v="daf" aria-pressed="' + (cdict.sort === 'daf') + '">לפי סדר הדפים</button></div>' +
     '<div class="chips" id="dchips"><button class="chip" data-v="-1" aria-pressed="' + (cdict.topic === -1) + '">הכול</button><button class="chip" data-v="-2" aria-pressed="' + (cdict.topic === -2) + '">מועדפים</button>' +
     TOPICS.map((t, k) => '<button class="chip" data-v="' + k + '" aria-pressed="' + (cdict.topic === k) + '">' + esc(t) + '</button>').join('') + '</div></div>' : '') +
-    '<p class="small muted" id="dcount"></p><div class="list" id="dlist"></div><div class="list" id="dother"></div>';
+    '<p class="small muted" id="dcount"></p><div id="dtrbox"></div><div class="list" id="dlist"></div><div class="list" id="dother"></div>';
   bindSeg('dkind', v => { dictKind = v; renderDict(); });
   bindSearch();
   $('dmore-opts').onclick = () => { dict.more = !dict.more; renderCDict(); };
@@ -164,19 +198,19 @@ function fillCDict() {
     if (!q && cdict.sort === 'daf' && c.pk !== last) { last = c.pk; h += '<div class="dafhead">פרק ' + ordPk(c.pk) + ': ' + esc(PEREKS[c.pk][0]) + '</div>'; }
     h += conceptItem(c);
   }
-  $('dlist').innerHTML = h;
+  $('dlist').innerHTML = h; $('dtrbox').innerHTML = topHtml(q, rows.length + other.length); bindOffer();
   $('dother').innerHTML = otherHtml('words', other);
   bindItems();
 }
 function cDetailHtml(c) {
-  const p = S.prog[c.key];
+  const p = S.prog[c.key], term = termOf(c.w);
   let h = '<div class="detail">';
   if (cdict.editing) {
     h += '<div class="field"><label for="ded">ההסבר שלך (נשמר רק במכשיר הזה)</label><textarea id="ded" class="tall">' + esc(gloss(c)) + '</textarea></div>' +
       '<div class="row"><button class="btn" id="dsave">שמירה</button><button class="btn ghost" id="dcancel">ביטול</button>' +
       (S.edits[c.key] ? '<button class="link" id="drestore">שחזור ההסבר המקורי</button>' : '') + '</div>';
   } else {
-    h += '<p class="cfull">' + esc(gloss(c)) + '</p><p class="small muted">' + esc(cSource(c)) + '.</p><p class="small muted">' + esc(stageName(c)) + '.</p>' +
+    h += '<p class="cfull">' + esc(gloss(c)) + '</p>' + (term ? roleHtml(term) : '') + '<p class="small muted">' + esc(cSource(c)) + '.</p><p class="small muted">' + esc(stageName(c)) + '.</p>' +
       '<div class="row"><button class="btn ghost" id="dedit">עריכת ההסבר</button>' +
       (p ? '<button class="link" id="dreset">איפוס ההתקדמות במושג</button>' : '<button class="link" id="dknown">סימון כמושג שאני יודע</button>') + '</div>';
   }
@@ -192,17 +226,18 @@ function bindCDetail(c) {
   on('dreset', () => { delete S.prog[c.key]; save(); toast('המושג חזר להתחלה'); refill(); });
 }
 function renderDict() {
+  if (dictKind === 'translate') { const q = trText; trText = ''; return renderTr(q); }
   if (dictKind === 'concepts' && CN.length) return renderCDict();
   const dafOpts = []; for (let n = 2; n <= 157; n++) dafOpts.push('<option value="' + n + '"' + (dict.from === n ? ' selected' : '') + '>מדף ' + hebNum(n) + '</option>');
   const chips = [['all', 'הכול'], ['fav', 'מועדפים'], ['words', 'מילים'], ['phrases', 'ביטויים'], ['rare', 'מילים נדירות'], ['seen', 'למדתי'], ['new', 'עוד לא למדתי']];
   /* on top only the store, the search and one small button; the filters and the order open under it */
-  ST.view.innerHTML = (CN.length ? kindSeg('dkind', 'words') : '') +
+  ST.view.innerHTML = kindSeg('dkind', 'words') +
     '<div class="dsearch"><input type="search" id="dq" placeholder="' + (CN.length ? SEARCH_HINT : 'חיפוש בארמית או בעברית') + '" value="' + esc(dict.q) + '" autocomplete="off" enterkeyhint="search">' +
     '<button class="morebtn" id="dmore-opts" aria-expanded="' + !!dict.more + '">סינון ומיון ' + (dict.more ? '▴' : '▾') + (dict.filter !== 'all' || dict.sort !== 'freq' ? ' •' : '') + '</button></div>' +
     (dict.more ? '<div class="dopts"><div class="seg" id="dsort"><button data-v="freq" aria-pressed="' + (dict.sort === 'freq') + '">לפי שכיחות</button><button data-v="daf" aria-pressed="' + (dict.sort === 'daf') + '">לפי סדר הדפים</button></div>' +
     (dict.sort === 'daf' ? '<select id="dfrom" aria-label="התחלה מדף"><option value="0">מתחילת המסכת (דף ב)</option>' + dafOpts.join('') + '</select>' : '') +
     '<div class="chips" id="dchips">' + chips.map(c => '<button class="chip" data-v="' + c[0] + '" aria-pressed="' + (dict.filter === c[0]) + '">' + c[1] + '</button>').join('') + '</div></div>' : '') +
-    '<p class="small muted" id="dcount"></p><div class="list" id="dlist"></div><div id="dmore"></div><div class="list" id="dother"></div>';
+    '<p class="small muted" id="dcount"></p><div id="dtrbox"></div><div class="list" id="dlist"></div><div id="dmore"></div><div class="list" id="dother"></div>';
   bindSeg('dkind', v => { dictKind = v; renderDict(); });
   bindSearch();
   $('dmore-opts').onclick = () => { dict.more = !dict.more; renderDict(); };
@@ -225,6 +260,7 @@ function fillDict() {
   const q = norm(dict.q), rows = dictRows(), other = q && CN.length ? conceptSearch(CN, q) : [];
   dictRowsNow = rows; dict.limit = Math.max(DICT_STEP, Math.min(dict.limit, rows.length));
   $('dcount').textContent = countText('words', q, rows.filter(studyOk).length, other.length);
+  $('dtrbox').innerHTML = topHtml(q, rows.length + other.length); bindOffer();
   $('dlist').innerHTML = dictHtml(0, Math.min(dict.limit, rows.length));
   $('dother').innerHTML = otherHtml('concepts', other);
   dictMore();
@@ -255,7 +291,8 @@ function dictMore() {
 function detailHtml(e) {
   const p = S.prog[e.w];
   const rc = recallNow(e);
-  let h = '<div class="detail"><p class="small muted">' + esc(countLine(e)) + '. לראשונה ב' + dafName(e.a) + '.</p><p class="small muted">' + esc(stageName(e)) + (rc === null ? '' : '. סיכוי לזכור היום: ' + Math.round(rc * 100) + '%') + '</p>' + exHtml(e);
+  const term = termOf(e.w, ...e.v);
+  let h = '<div class="detail">' + (term ? roleHtml(term) : '') + '<p class="small muted">' + esc(countLine(e)) + '. לראשונה ב' + dafName(e.a) + '.</p><p class="small muted">' + esc(stageName(e)) + (rc === null ? '' : '. סיכוי לזכור היום: ' + Math.round(rc * 100) + '%') + '</p>' + exHtml(e);
   if (dict.editing) {
     h += '<div class="field"><label for="ded">הפירוש שלך (נשמר רק במכשיר הזה)</label><textarea id="ded">' + esc(gloss(e)) + '</textarea></div>' +
       '<div class="row"><button class="btn" id="dsave">שמירה</button><button class="btn ghost" id="dcancel">ביטול</button>' +
@@ -277,4 +314,4 @@ function bindDetail(det, e) {
   on('dknown', () => { markKnown(e); toast('סומנה כמילה ידועה'); refill(); });
 }
 
-export { DEL_SVG, drillOn, renderDict };
+export { DEL_SVG, drillOn, openEntry, openTranslate, renderDict, roleHtml };

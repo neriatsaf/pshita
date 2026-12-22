@@ -13,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.18.11';
+const VERSION = '1.19.0';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -397,8 +397,8 @@ function stats(list) {
   list.forEach(e => { const p = S.prog[pid(e)]; if (!p) { fresh++; return; } boxes[Math.min(p.b, 6)]++; if (p.b >= KNOWN_BOX) learned++; if (p.d <= t) due++; });
   return { total: list.length, due, learned, fresh, boxes, seen: list.length - fresh };
 }
-/* new entries begun today; one marked "כבר מכיר" (k) does not use up a place */
-function newToday() { const t = today(); let n = 0; for (const k in S.prog) if (S.prog[k].f === t && !S.prog[k].k) n++; return n; }
+/* new entries begun today; one marked "כבר מכיר" (k) or added by hand (u) does not use up a place */
+function newToday() { const t = today(); let n = 0; for (const k in S.prog) if (S.prog[k].f === t && !S.prog[k].k && !S.prog[k].u) n++; return n; }
 /* r counts the rounds in a row (one a day at most) in which the entry was remembered; at three it becomes known
    and leaves the daily reviews, provided one of them was a free recall (fr: the card turned over, not four answers to pick from).
    A miss sets the count back to zero.
@@ -418,6 +418,10 @@ function grade(e, ok, recall) {
 /* the chance to remember the entry today, by FSRS (null before the first review) */
 function recallNow(e) { const p = S.prog[pid(e)]; if (!F || !p || !p.n) return null; fsrsOf(p); return F.retrievability(today() - p.ls, p.s); }
 function markKnown(e) { const t = today(); S.prog[pid(e)] = { b: KNOWN_BOX, d: t + INTERVALS[KNOWN_BOX], n: 1, x: 0, f: t, k: 1 }; save(); }
+/* 1.19: an entry the reader put into the reviews by hand (the translation box): due today, with u on it, so it comes up in the
+   daily round also when it is outside "מה מתרגלים" (extraDue) */
+function addReview(e) { const t = today(); if (S.prog[pid(e)]) return; S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t, u: 1 }; save(); }
+function extraDue(list) { const has = new Set(list); return D.concat(CN).filter(e => { const p = S.prog[pid(e)]; return p && p.u && p.d <= today() && !has.has(e); }); }
 function stageName(e) {
   const p = S.prog[pid(e)]; if (!p) return e.cn ? 'עוד לא נלמד' : 'עוד לא נלמדה';
   if (p.d <= today()) return 'מחכה לחזרה, שלב ' + p.b + ' מתוך 6';
@@ -768,4 +772,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };
+export { addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };

@@ -1,7 +1,7 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
-import { drillOn } from './dict.js';
+import { extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
+import { drillOn, openTranslate } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
 import { WKEY, backupNote, shieldNotice, startWordle, streakInfo, streakOf } from './wordle.js';
@@ -101,10 +101,20 @@ function openPrep(pick) {
 }
 /* the folded intro at the end of the home screen (1.18.5); keep it the same as the one in index.html (t53 checks) */
 const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,483 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. אפשר להתכונן לדף מסוים לפני השיעור או החברותא, ולתרגל בחידון מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
+/* the translation box on the home screen (owner, 22.12.2026). Only a text that is sent opens the box in the dictionary tab, and with
+   it the download of the Talmud: the home screen by itself loads nothing of it */
+const HOME_TR = '<form class="hometr" id="home-tr"><label for="htr-q">תרגום מארמית לעברית</label><div class="hometr-row"><textarea id="htr-q" rows="1" maxlength="1500" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false" enterkeyhint="search"></textarea><button class="btn" type="submit">תרגום</button></div></form>';
+function bindHomeTr() {
+  const f = $('home-tr'), q = $('htr-q'), send = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } q.value = ''; fit(); q.blur(); track('translate_home', {}); openTranslate(v); };
+  const fit = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight + 2, 160) + 'px'; };
+  f.onsubmit = ev => { ev.preventDefault(); send(); };
+  q.oninput = fit;
+  q.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } };
+}
 function renderLearn() {
-  const list = scopeItems(), st = stats(list), room = Math.max(0, S.settings.newPerDay - newToday());
+  const list = scopeItems(), st = stats(list), extra = drillScope() ? 0 : extraDue(list).length, room = Math.max(0, S.settings.newPerDay - newToday());
   const seg = [['var(--soft)', st.fresh], ['var(--gold)', st.boxes[0] + st.boxes[1]], ['var(--brand)', st.boxes[2] + st.boxes[3]], ['var(--good)', st.boxes[4] + st.boxes[5] + st.boxes[6]]];
-  const drill = drillScope(), fresh = Math.min(room, st.fresh), todo = drill ? Math.min(list.length, 40) : st.due + fresh;
+  const drill = drillScope(), fresh = Math.min(room, st.fresh), todo = drill ? Math.min(list.length, 40) : st.due + extra + fresh;
   const fem = SC.kind === 'words';
   /* unified hero card (study + scope chip + help ?), then daily challenges, single-row page prep, and compact progress card */
   ST.view.innerHTML = '<div class="today">' +
@@ -113,11 +123,11 @@ function renderLearn() {
       '<button class="lhelp" id="learn-help" aria-label="איך עובד הלימוד?">?</button>' +
     '</div></div>' +
     '<div class="tlist">' +
-      '<div><b>' + st.due + '</b><span>לחזרה היום</span></div>' +
+      '<div><b>' + (st.due + extra) + '</b><span>לחזרה היום</span></div>' +
       '<div><b>' + fresh + '</b><span>' + (fem ? 'חדשות להיום' : 'חדשים להיום') + '</span></div>' +
     '</div>' +
     '<button class="btn wide" id="go"' + (list.length ? '' : ' disabled') + '>' + (!list.length ? 'אין ערכים בבחירה הזו' : drill ? 'תרגול הרשימה (' + todo + ')' : todo ? 'התחלת הלימוד של היום (' + todo + ')' : 'להמשיך ללמוד') + '</button></div>' +
-    '<div id="lh-slot"></div>' +
+    HOME_TR + '<div id="lh-slot"></div>' +
     (list.length ? '<button class="pgcard" id="pg-open"><span class="pgcard-top"><b>ההתקדמות שלי</b><span>' + st.learned.toLocaleString('en-US') + ' מתוך ' + st.total.toLocaleString('en-US') + ' ידועים ‹</span></span>' +
     '<span class="bar">' + seg.map(s => s[1] ? '<i style="background:' + s[0] + ';width:' + (s[1] / st.total * 100) + '%"></i>' : '').join('') + '</span></button>' : '');
   const slot = ST.view.querySelector('#lh-slot'); slot.insertAdjacentHTML('beforebegin', dailyCardHtml() + holdHtml()); slot.remove(); $('h-xw').onclick = startXWDaily; $('h-wd').onclick = startWordle;
@@ -135,6 +145,7 @@ function renderLearn() {
   /* 1.18.5: a short, folded "what is Pshita" under the about link, the same text as the static one in index.html, so the
      rendered home page holds real text for search engines (Search Console: crawled, currently not indexed) */
   ST.view.insertAdjacentHTML('beforeend', HOME_ABOUT);
+  bindHomeTr();
   $('go').onclick = () => startSession();
   $('sc-open').onclick = () => openScope(renderLearn);
   $('learn-help').onclick = openLearnHelp;
@@ -149,7 +160,7 @@ function buildQueue(kind) {
   }
   if (drillScope()) return shuffle(list).slice(0, 40).map(e => ({ e, isNew: false }));
   const room = Math.max(0, S.settings.newPerDay - newToday());
-  return shuffle(list.filter(isDue)).map(e => ({ e, isNew: false })).concat(freshList(room).map(e => ({ e, isNew: true })));
+  return shuffle(list.filter(isDue).concat(extraDue(list))).map(e => ({ e, isNew: false })).concat(freshList(room).map(e => ({ e, isNew: true })));
 }
 function startSession(kind, list) {
   const q = groupQueue(list || buildQueue(kind));

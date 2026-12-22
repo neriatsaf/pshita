@@ -3,9 +3,11 @@
    file at a time, when the page asks ('warm', after its own background load) or, on an update, during the install itself,
    so offline stays whole across versions. A new version installs in the background and waits: the app shows a bar
    "גרסה חדשה זמינה" and, on a tap, asks it to take over (skipWaiting); it then deletes the caches of older versions */
-const CACHE = 'aramit-shabbat-1.18.11';
-const FILES = [ "./", "about.html", "bank.js", "concepts.js", "content.js", "daily-boards.js", "data.js", "examples.js", "fonts/assistant-hebrew-400-normal.woff2", "fonts/assistant-hebrew-600-normal.woff2", "fonts/assistant-hebrew-700-normal.woff2", "fonts/assistant-latin-400-normal.woff2", "fonts/assistant-latin-600-normal.woff2", "fonts/assistant-latin-700-normal.woff2", "fonts/frank-ruhl-libre-hebrew-500-normal.woff2", "fonts/frank-ruhl-libre-hebrew-700-normal.woff2", "fonts/frank-ruhl-libre-hebrew-900-normal.woff2", "fonts/frank-ruhl-libre-latin-700-normal.woff2", "fsrs.js", "hewords.js", "icons/apple-touch-icon.png", "icons/favicon-48.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png", "icons/maskable-512.png", "index.html", "js/core.js", "js/dict.js", "js/games.js", "js/learn.js", "js/locator.js", "js/main.js", "js/quiz.js", "js/rules.js", "js/settings.js", "js/share-card.js", "js/state.js", "js/wordle.js", "js/xw.js", "manifest.json", "occ.js", "passages.js", "style.css", "sync.js", "wdclues.js", "xw-templates.js", "xw-worker.js", "xwclues.js" ];
+const CACHE = 'aramit-shabbat-1.19.0';
+const FILES = [ "./", "about.html", "bank.js", "concepts.js", "content.js", "daily-boards.js", "data.js", "examples.js", "fonts/assistant-hebrew-400-normal.woff2", "fonts/assistant-hebrew-600-normal.woff2", "fonts/assistant-hebrew-700-normal.woff2", "fonts/assistant-latin-400-normal.woff2", "fonts/assistant-latin-600-normal.woff2", "fonts/assistant-latin-700-normal.woff2", "fonts/frank-ruhl-libre-hebrew-500-normal.woff2", "fonts/frank-ruhl-libre-hebrew-700-normal.woff2", "fonts/frank-ruhl-libre-hebrew-900-normal.woff2", "fonts/frank-ruhl-libre-latin-700-normal.woff2", "fsrs.js", "hewords.js", "icons/apple-touch-icon.png", "icons/favicon-48.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png", "icons/maskable-512.png", "index.html", "js/core.js", "js/dict.js", "js/games.js", "js/learn.js", "js/locator.js", "js/main.js", "js/quiz.js", "js/rules.js", "js/settings.js", "js/share-card.js", "js/state.js", "js/terms.js", "js/tr-core.js", "js/translate.js", "js/wordle.js", "js/xw.js", "manifest.json", "occ.js", "passages.js", "style.css", "sync.js", "wdclues.js", "xw-templates.js", "xw-worker.js", "xwclues.js" ];
 const LATER = ["examples.js", "hewords.js", "xw-templates.js", "xw-worker.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png", "icons/maskable-512.png"];
+/* the Talmud of the translation box (www/gemara), in a cache of its own that outlives a version (js/translate.js fills it) */
+const SHAS = 'pshita-shas-bd0625da0e';
 const CORE = FILES.filter(f => !LATER.includes(f));
 /* the files of LATER still missing from the cache, fetched one by one; a failure (offline) leaves them for the next time */
 let warming = null;
@@ -26,13 +28,13 @@ self.addEventListener('message', ev => {
   else if (ev.data && ev.data.type === 'warm') ev.waitUntil(warm());
 });
 self.addEventListener('activate', ev => {
-  ev.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('aramit-shabbat-') && k !== CACHE).map(k => caches.delete(k))))
+  ev.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('aramit-shabbat-') && k !== CACHE || k.startsWith('pshita-shas-') && k !== SHAS).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', ev => {
   const req = ev.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  ev.respondWith(caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true }).then(hit => {
+  ev.respondWith(caches.open(new URL(req.url).pathname.includes('/gemara/') ? SHAS : CACHE).then(c => c.match(req, { ignoreSearch: true }).then(hit => {
     if (hit) return hit;
     return fetch(req).then(res => { if (res.ok && res.type === 'basic') c.put(req, res.clone()); return res; })
       .catch(() => req.mode === 'navigate' ? c.match('index.html') : Response.error());
