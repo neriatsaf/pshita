@@ -153,6 +153,28 @@ function cleanBackup(d) {
     settings: Object.assign({ order: 'freq', newPerDay: 10, size: 'm' }, obj(d.settings)), schemaVersion: d.schemaVersion || 1, ev: isObj(d.ev) ? d.ev : {} };
 }
 
+/* ---------- renamed entries ---------- */
+/* an entry whose headword changed (window.ALIASES, old: new) takes along everything saved under the old one: the review record
+   (the higher stage wins, as before), and from 2.0.0 also the star, the mistake and the edited gloss with the moment of each
+   (s.ev), so nothing stays behind under a word that is no entry any more. Between two marks the later one wins, as in the
+   cloud merge (sync.js); a mark with no moment gives way to one that has it. Returns whether anything moved */
+const MARKS = [['fav', 'f'], ['miss', 'm'], ['edits', 'e']];
+function carryRenames(s, aliases) {
+  let changed = false;
+  for (const from in aliases) {
+    const to = aliases[from];
+    if (s.prog[from]) { if (!s.prog[to] || s.prog[from].b > s.prog[to].b) s.prog[to] = s.prog[from]; delete s.prog[from]; changed = true; }
+    for (const [key, kind] of MARKS) {
+      const m = s[key], ev = s.ev && s.ev[kind] && typeof s.ev[kind] === 'object' ? s.ev[kind] : {};
+      const side = k => m[k] ? { on: true, t: ev[k] > 0 ? ev[k] : 0 } : ev[k] < 0 ? { on: false, t: -ev[k] } : null;
+      const x = side(from), y = side(to);
+      if (x && (!y || x.t > y.t)) { if (x.on) m[to] = m[from]; else delete m[to]; if (x.t) ev[to] = x.on ? x.t : -x.t; }
+      if (from in m || from in ev) { delete m[from]; delete ev[from]; changed = true; }
+    }
+  }
+  return changed;
+}
+
 /* ---------- the quiz (1.18) ---------- */
 /* a content quiz that does not ask again what it just asked: the questions come from those not in the rolling list of the
    last ones asked (oldest first when the fresh ones run out), and the list keeps the newest RECENT_MAX ids.
@@ -179,4 +201,4 @@ function quizTally(z, ok) {
   return z;
 }
 
-export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, locMineDaf, locPerekPassages, pickFresh, pushRecent, quizTally, readBackup, RECENT_MAX, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };
+export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, locMineDaf, locPerekPassages, pickFresh, pushRecent, quizTally, readBackup, RECENT_MAX, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };

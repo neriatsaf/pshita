@@ -1,7 +1,7 @@
 /* פשיטא: the data of the dictionary, the saved state (aramit-shabbat-v1), helpers, spaced study (FSRS through fsrs.js),
    distractors, what to practise, progress, and the data files loaded after the first screen (LAZY) */
 import { norm, stripPrefix } from './rules.js';
-import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
+import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems } from './quiz.js';
 import { bankInit, dailyInit, xwcInit, xwOv } from './xw.js';
@@ -13,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '1.19.0';
+const VERSION = '2.0.0';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -115,14 +115,10 @@ function launchReset(had) {
   }
   localStorage.setItem(RESET_KEY, RESET_AT);
 }
-/* spellings merged in a later version: carry the progress and any edited gloss over to the kept entry */
+/* spellings merged or corrected in a later version: the progress, the edited gloss, the star and the mistake go over to the
+   kept entry (carryRenames, core.js) */
 function migrate() {
-  let changed = false;
-  for (const from in ALIASES) {
-    const to = ALIASES[from];
-    if (S.prog[from]) { if (!S.prog[to] || S.prog[from].b > S.prog[to].b) S.prog[to] = S.prog[from]; delete S.prog[from]; changed = true; }
-    if (S.edits[from]) { if (!S.edits[to]) S.edits[to] = S.edits[from]; delete S.edits[from]; changed = true; }
-  }
+  let changed = carryRenames(S, ALIASES);
   /* up to version 1.0.7 concepts kept their own quiz record. From 1.0.8 they share the review schedule with the words */
   if (S._cstat) {
     for (const w in S._cstat) {
@@ -198,25 +194,59 @@ function srcHtml(e) { return e.cn ? '' : '<span class="src">' + esc(countLine(e)
 /* examples.js comes through the shared loader of the data files (need, see LAZY) */
 function loadExamples() { return need(['examples']).then(() => { if (!window.EXAMPLES) throw new Error('empty'); return window.EXAMPLES; }); }
 function exRow(e) { const X = window.EXAMPLES; return e && !e.cn && !e.ext && X && Array.isArray(X[e.i]) ? X[e.i] : null; }
-function exInner(r) {
+function exLine(r) {
   const at = new Set(r[3] || []), cut = r[4] | 0;
   const txt = String(r[0]).split(' ').map((w, i) => at.has(i) ? '<mark>' + esc(w) + '</mark>' : esc(w)).join(' ');
-  return '<span class="label">בגמרא</span><p class="ctxt">' + (cut & 1 ? '...' : '') + txt + (cut & 2 ? '...' : '') + '</p>' +
+  return '<p class="ctxt">' + (cut & 1 ? '...' : '') + txt + (cut & 2 ? '...' : '') + '</p>' +
     '<span class="src">מסכת שבת, ' + dafName(r[1]) + '</span> ' + sfLink(sfPage(r[1]) + '.' + ((r[2] | 0) + 1));
 }
-function exHtml(e) {
+/* an entry with more than one meaning (EX_SENSES in the same file, 1.19.1): [[meaning], [meaning, row], ...], the first goes with the
+   entry's own row. The dictionary shows a sentence for each meaning, a study card and the Wordle the first one; the meaning is
+   written above its sentence in both */
+function exInner(e, all) {
+  const r = exRow(e), L = (window.EX_SENSES || {})[e.i], sense = m => '<b class="csense">' + esc(m) + '</b>';
+  const head = '<span class="label">בגמרא</span>';
+  if (!Array.isArray(L) || !L.length) return head + exLine(r);
+  if (!all || L.length === 1) return head + sense(L[0][0]) + exLine(r);
+  return head + L.map(x => '<div class="cone">' + sense(x[0]) + exLine(x[1] || r) + '</div>').join('');
+}
+function exHtml(e, all) {
   if (!e || e.cn || e.ext) return '';
-  const r = exRow(e);
-  if (r) return '<div class="ctx" data-ex="' + e.i + '">' + exInner(r) + '</div>';
+  const at = '<div class="ctx" data-ex="' + e.i + '"' + (all ? ' data-exall="1"' : '');
+  if (exRow(e)) return at + '>' + exInner(e, all) + '</div>';
   if (!window.EXAMPLES) loadExamples().then(fillEx).catch(() => { /* offline on a first visit: the card stays without it */ });
-  return '<div class="ctx" data-ex="' + e.i + '" hidden></div>';
+  return at + ' hidden></div>';
 }
 function fillEx() {
-  document.querySelectorAll('.ctx[data-ex]').forEach(el => { if (el.firstChild) return; const r = exRow(D[+el.dataset.ex]); if (r) { el.innerHTML = exInner(r); el.hidden = false; } });
+  document.querySelectorAll('.ctx[data-ex]').forEach(el => { if (el.firstChild) return; const e = D[+el.dataset.ex]; if (exRow(e)) { el.innerHTML = exInner(e, !!el.dataset.exall); el.hidden = false; } });
   keepNext();
 }
+/* the vowel points (2.0, nikud.js): NIKUD holds for every entry its reading, or [[meaning, reading], ...] when the word is read
+   differently in each of its meanings, or 0. They are shown only where the word stands with its meaning (the dictionary, a
+   card once it shows the answer, page prep), so a question asks what it asked before. Everything else (the search, the keys of the
+   progress, the games) keeps the plain spelling of data.js. The file is not waited for: the plain word stands until fillNk */
+function nkRow(e) { return e && !e.cn && window.NIKUD ? window.NIKUD[e.i] || 0 : 0; }
+function nkText(e) { const r = nkRow(e); return !r ? e.w : typeof r === 'string' ? r : r.map(x => x[1]).join(' / '); }
+let nkOn = false;
+function nkWait() { if (nkOn) return; nkOn = true; need(['nikud']).then(fillNk).catch(() => { nkOn = false; /* offline on a first visit: the words stay plain */ }); }
+/* a word with its points, as HTML */
+function vw(e) {
+  if (e.cn || window.NIKUD) return esc(nkText(e));
+  nkWait(); return '<span data-nk="' + e.i + '">' + esc(e.w) + '</span>';
+}
+/* a word that is read in two ways: which reading goes with which meaning */
+function nkInner(r) { return r.map(x => '<span><b>' + esc(x[1]) + '</b>: ' + esc(x[0]) + '</span>').join(''); }
+function nkHtml(e) {
+  const r = nkRow(e);
+  if (Array.isArray(r)) return '<div class="nkways">' + nkInner(r) + '</div>';
+  return e.cn || window.NIKUD ? '' : '<div class="nkways" data-nkways="' + e.i + '" hidden></div>';
+}
+function fillNk() {
+  document.querySelectorAll('[data-nk]').forEach(el => { el.textContent = nkText(D[+el.dataset.nk]); el.removeAttribute('data-nk'); });
+  document.querySelectorAll('[data-nkways]').forEach(el => { const r = nkRow(D[+el.dataset.nkways]); if (Array.isArray(r)) { el.innerHTML = nkInner(r); el.hidden = false; } el.removeAttribute('data-nkways'); });
+}
 /* what is shown once an answer is given: the entry and its meaning, and for a concept the full explanation with its source */
-function afterHtml(e) { return e.cn ? '<div class="answer">' + esc(e.w) + ': ' + esc(e.s) + '</div>' + explainHtml(e) : '<div class="answer">' + esc(e.w) + ': ' + esc(gloss(e)) + '</div>' + srcHtml(e) + exHtml(e); }
+function afterHtml(e) { return e.cn ? '<div class="answer">' + esc(e.w) + ': ' + esc(e.s) + '</div>' + explainHtml(e) : '<div class="answer">' + vw(e) + ': ' + esc(gloss(e)) + '</div>' + nkHtml(e) + srcHtml(e) + exHtml(e); }
 function short(e) {
   if (e.cn) return e.s;
   let g = noParens(gloss(e));
@@ -744,17 +774,17 @@ function loadScript(src, prio) {
    index.html loads only what the first screen needs (the dictionary and the concepts, deferred so the page paints first).
    The rest is fetched on demand, from the offline cache once the site was visited:
    occ.js (where each entry appears) and the files of the crossword and the Wordle (bank.js, xwclues.js, daily-boards.js,
-   wdclues.js; 1.15.2) start once the first screen is drawn and the browser is idle; a tap on them before that loads them at once; content.js (the content quiz) and examples.js (the context sentences) wait until a screen asks for them.
+   wdclues.js; 1.15.2) start once the first screen is drawn and the browser is idle; a tap on them before that loads them at once; nikud.js (the vowel points, 2.0) loads with them or with the first word shown with points; content.js (the content quiz) and examples.js (the context sentences) wait until a screen asks for them.
    Each screen waits only for its own files (1.16.1): the Wordle for WDN (about 18 KB), the daily crossword for XWD, the
    personal crossword for XWN, whose word pools (xwInit) are built on first use or when the browser is idle, never on a tap
    for the Wordle or the daily board.
    A screen that needs a file not yet in shows "טוען..." and draws itself when it arrives. need() can be called from
    anywhere: one promise per file, and the file's own set-up runs once */
-const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', xwcInit], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null] };
+const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', xwcInit], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null], nikud: ['nikud.js', null] };
 /* WDN the Wordle (its word list and hints), XWD a daily or archived crossword board, XWN the personal crossword (all four) */
 const LAZY_IN = new Set(), WDN = ['daily', 'wdclues'], XWD = ['bank', 'xwclues', 'daily'], XWN = ['bank', 'xwclues', 'daily', 'wdclues'];
 /* a file already in the page (an older index.html still in a cache, or a test that put it there) counts as loaded */
-const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', daily: 'DAILY', wdclues: 'WD_CLUES', content: 'CQ', examples: 'EXAMPLES' };
+const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', daily: 'DAILY', wdclues: 'WD_CLUES', content: 'CQ', examples: 'EXAMPLES', nikud: 'NIKUD' };
 function lazyHas(names) { return names.every(n => LAZY_IN.has(n)); }
 function lazyMark(n) {
   if (LAZY_IN.has(n)) return;
@@ -772,4 +802,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };
+export { nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };

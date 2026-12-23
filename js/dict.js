@@ -1,7 +1,7 @@
 /* פשיטא: the dictionary tab: search, entries, favourites, own definitions */
 import './learn.js';   /* first: keeps the modules running in order */
 import { norm, stripPrefix } from './rules.js';
-import { $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
+import { vw, nkHtml, $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
 import { TERMS, termKey, termOf } from './terms.js';
 import { makeQ } from './quiz.js';
 import { R, nav } from './main.js';
@@ -95,7 +95,7 @@ function cRows() {
 }
 function wordItem(e) {
   const open = dict.open === e.w;
-  return '<div class="item' + (open ? ' open' : '') + '" data-w="' + esc(e.w) + '"><span class="w">' + esc(e.w) + dotColor(e) + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</span>' +
+  return '<div class="item' + (open ? ' open' : '') + '" data-w="' + esc(e.w) + '"><span class="w">' + vw(e) + dotColor(e) + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</span>' +
     '<span class="n"><b>' + (e.x ? '~' : '') + e.c + ' <small>הופעות</small></b>דף ' + dafShort(e.a) + '</span>' + starHtml(e) +
     '<span class="m">' + esc(gloss(e)) + (S.edits[e.w] ? ' <span class="edited">נערך</span>' : '') + (e.v.length ? '<br><span class="small">' + esc(altLine(e)) + '</span>' : '') + '</span>' + (open ? detailHtml(e) : '') + '</div>';
 }
@@ -292,7 +292,7 @@ function detailHtml(e) {
   const p = S.prog[e.w];
   const rc = recallNow(e);
   const term = termOf(e.w, ...e.v);
-  let h = '<div class="detail">' + (term ? roleHtml(term) : '') + '<p class="small muted">' + esc(countLine(e)) + '. לראשונה ב' + dafName(e.a) + '.</p><p class="small muted">' + esc(stageName(e)) + (rc === null ? '' : '. סיכוי לזכור היום: ' + Math.round(rc * 100) + '%') + '</p>' + exHtml(e);
+  let h = '<div class="detail">' + nkHtml(e) + (term ? roleHtml(term) : '') + '<p class="small muted">' + esc(countLine(e)) + '. לראשונה ב' + dafName(e.a) + '.</p><p class="small muted">' + esc(stageName(e)) + (rc === null ? '' : '. סיכוי לזכור היום: ' + Math.round(rc * 100) + '%') + '</p>' + exHtml(e, true);
   if (dict.editing) {
     h += '<div class="field"><label for="ded">הפירוש שלך (נשמר רק במכשיר הזה)</label><textarea id="ded">' + esc(gloss(e)) + '</textarea></div>' +
       '<div class="row"><button class="btn" id="dsave">שמירה</button><button class="btn ghost" id="dcancel">ביטול</button>' +

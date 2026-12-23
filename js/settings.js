@@ -19,7 +19,7 @@ document.addEventListener('keydown', ev => {
 /* ---------- sheets: settings, about, onboarding ---------- */
 let sheetOpen = false;
 function openSheet(html, full) { $('sheet-host').innerHTML = '<div class="sheet' + (full ? ' full' : '') + '" id="sheet"><div>' + html + '</div></div>'; sheetOpen = true; if (!full) $('sheet').onclick = ev => { if (ev.target.id === 'sheet') closeSheet(); }; }
-function closeSheet() { $('sheet-host').innerHTML = ''; sheetOpen = false; }
+function closeSheet() { $('sheet-host').innerHTML = ''; sheetOpen = false; if (ST.sheetClosed) ST.sheetClosed(); }
 /* Escape closes a sheet, as a tap outside it does (not the full-screen first opening) */
 document.addEventListener('keydown', ev => { if (ev.key !== 'Escape' || !sheetOpen) return; const sh = $('sheet'); if (sh && !sh.classList.contains('full') && !document.querySelector('.dpmodal')) closeSheet(); });
 function applyLook() {
@@ -360,6 +360,7 @@ function openSettings(confirmReset) {
     '<p>בוורדל אפשר לנחש גם מילים עבריות רגילות. רשימת המילים לקוחה ממאגר שכיחות המילים של הרמיט דייב, שנבנה מכתוביות סרטים (OpenSubtitles), ברישיון CC BY-SA 4.0.</p>' +
     '<p>האפליקציה פועלת גם בלי רשת. <span id="s-where">' + syncWhere() + '</span> האתר אוסף נתוני שימוש אנונימיים כדי לשפר את החוויה. גרסה ' + VERSION + '</p>' +
     '<p>תיבת התרגום נעזרת בביאור הרב עדין אבן ישראל שטיינזלץ, הוצאת קורן, מתוך ספריא (CC-BY-NC). רש"י: מתוך ספריא, ובסנהדרין מתוך ויקיטקסט (CC-BY-SA)</p>' +
+    '<p>הניקוד במילון: דיקטה, המרכז הישראלי לניתוח טקסטים, מתוך הנוסח המנוקד של מהדורת ויליאם דוידסון בספריא (CC-BY-NC). במקצת הערכים, שהכתיב שלהם לא מנוקד שם, הניקוד הושלם לפי הצורה הקרובה.</p>' +
     '<p class="credit">נוסח הגמרא על פי מהדורת ויליאם דוידסון בספריא (CC-BY-NC)</p></div>');
   $('s-close').onclick = closeSheet;
   bindSeg('s-npd', v => { S.settings.newPerDay = +v; save(); openSettings(); render(); });

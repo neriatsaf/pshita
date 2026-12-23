@@ -2,7 +2,7 @@
    update bar, adding to the home screen, and the boot. It imports every other module */
 import './settings.js';   /* first: keeps the modules running in order */
 import { answerInGloss, rootLeak } from './rules.js';
-import { $, BETA, BYID, CN, D, KEY, NATIVE, PANEL, RAIL, S, SC, ST, STANDALONE, SYNC, VERSION, WDN, XWD, exHtml, getGlossForMode, grade, isKnown, lazyHas, load, markKnown, need, newToday, pid, restoreSc, save, short, shuffle, stopTimers, studyOk, toast, today, track, ver } from './state.js';
+import { nkWait, nkText, $, BETA, BYID, CN, D, KEY, NATIVE, PANEL, RAIL, S, SC, ST, STANDALONE, SYNC, VERSION, WDN, XWD, exHtml, getGlossForMode, grade, isKnown, lazyHas, load, markKnown, need, newToday, pid, restoreSc, save, short, shuffle, stopTimers, studyOk, toast, today, track, ver } from './state.js';
 import { groupQueue, holdLabel, openPrep, pickMode, planMode, renderLearn, renderLearnReview, renderMore, renderSession, renderSessionDone, studyMode } from './learn.js';
 import { renderDict } from './dict.js';
 import { quizItems, renderQuiz, renderQuizDone, renderQuizReview, renderQuizSetup, restoreTq, startDaily } from './quiz.js';
@@ -102,6 +102,7 @@ function render(keep) {
   ST.view = PANEL[R.tab];
   if (!keep || !fresh(R.tab)) { paint(R.tab); if (!keep) ST.view.scrollTop = 0; }
   place(R.tab, !calm && from !== null && from !== R.tab);
+  if (stale) { if (R.sub) updGone(); else setTimeout(takeNew, 0); }
 }
 
 /* moving between the four tabs: a tap or a sideways swipe slides the rail.
@@ -257,7 +258,7 @@ function bindSyncNudge(game) {
     const b = $('sync-nudge'); if (b) b.remove();
   };
 }
-/* the bar "גרסה חדשה זמינה" floats over the bottom of the screen: screens and open sheets get room under their content for
+/* the bar "גרסה חדשה זמינה" (since 2.0.0 only when the page can't reload by itself, see takeNew) floats over the bottom of the screen: screens and open sheets get room under their content for
    it (body.has-upd and --upd-h in style.css), so it never hides the end of a sheet such as the version line of settings (1.10.2) */
 function updBar(onTap) {
   document.body.insertAdjacentHTML('beforeend', '<button class="upd" id="upd" type="button">גרסה חדשה זמינה: לחצו לרענון</button>');
@@ -265,27 +266,42 @@ function updBar(onTap) {
   fit(); document.body.classList.add('has-upd'); window.addEventListener('resize', fit);
   u.onclick = onTap;
 }
+function updGone() { const u = document.getElementById('upd'); if (u) u.remove(); document.body.classList.remove('has-upd'); }
+/* a new version loads by itself, with no tap (2.0.0, asked by the owner). Its worker has already taken over (sw.js), and this page
+   goes on with the files of its own version until it reloads. It reloads on a main screen only: never in a round, a game, a
+   board or over an open sheet, but as soon as the reader is back on a main screen (render), and not within two seconds of a tap
+   or a key. An open card of the dictionary and text typed into a search or the translation box are left alone: then the bar offers it.
+   UPD keeps the open tab over the reload, and the moment of the last one: a second within ten minutes waits for the bar, so a
+   server that hands out two versions in turn can never make the page reload in a circle */
+const UPD = 'pshita-upd', UPD_GAP = 600000;
+let stale = false, lastAct = 0, takeTimer = 0;
+const updRead = () => { try { return JSON.parse(sessionStorage.getItem(UPD) || '{}') || {}; } catch (e) { return {}; } };
+function midRead() { const p = PANEL[R.tab]; return !!p.querySelector('.item.open') || [...p.querySelectorAll('input[type=search],input[type=text],input:not([type]),textarea')].some(x => x.value.trim()); }
+function loadNew() { try { sessionStorage.setItem(UPD, JSON.stringify({ at: Date.now(), tab: R.tab })); } catch (e) { /* ignore */ } location.reload(); }
+function takeNew() {
+  clearTimeout(takeTimer);
+  if (!stale || R.sub || sheetOpen) return;
+  if (midRead() || Date.now() - (updRead().at || 0) < UPD_GAP) { if (!document.getElementById('upd')) updBar(loadNew); return; }
+  const wait = 2000 - (Date.now() - lastAct);
+  if (wait > 0) { takeTimer = setTimeout(takeNew, wait + 50); return; }
+  loadNew();
+}
 if (!NATIVE) {
   window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEv = ev; if (R.tab === 'learn' && !R.sub) { const keep = ST.view; ST.view = PANEL.learn; const b = $('install'); if (b) b.remove(); const af = $('about-foot'); if (af) af.insertAdjacentHTML('beforebegin', installHtml()); else PANEL.learn.insertAdjacentHTML('beforeend', installHtml()); bindInstall(); ST.view = keep; } });
   window.addEventListener('appinstalled', () => { track('appinstalled'); installGone(); });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    const had = !!navigator.serviceWorker.controller;
-    let asked = false;
-    /* a new version waits in the background: a bar at the bottom offers it, and a tap lets it take over and reloads */
-    const offer = w => {
-      if (!w || !navigator.serviceWorker.controller || document.getElementById('upd')) return;
-      updBar(() => { asked = true; w.postMessage({ type: 'skip-waiting' }); setTimeout(() => location.reload(), 3000); });
-    };
+    let had = !!navigator.serviceWorker.controller;   /* the first worker of a first visit is no new version */
     /* registered once the page has loaded and the browser is idle (1.16.1), so its install never competes with the first
-       screen or a first tap; the browser still checks for a new version on every opening */
+       screen or a first tap; the browser checks for a new version on every opening, on every return to the front (xw.js) and
+       here once an hour while the app stays open */
     whenIdle(() => navigator.serviceWorker.register('sw.js').then(reg => {
-      if (reg.waiting) offer(reg.waiting);
-      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+      if (reg.waiting) reg.waiting.postMessage({ type: 'skip-waiting' });
+      setInterval(() => { if (!document.hidden) reg.update().catch(() => { /* offline */ }); }, 3600000);
     }).catch(() => { /* no offline cache in this browser */ }), 0);
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!had) return;
-      if (asked || (!R.sub && !sheetOpen)) location.reload(); else toast('גרסה חדשה הותקנה. היא תיטען בפתיחה הבאה');
-    });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { stale = true; takeNew(); } had = true; });
+    document.addEventListener('visibilitychange', () => takeNew());
+    ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, () => { lastAct = Date.now(); }, { capture: true, passive: true }));
+    ST.sheetClosed = () => setTimeout(takeNew, 300);
   }
 }
 
@@ -317,6 +333,12 @@ $('btn-theme').onclick = () => {
   S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark'; save(); applyLook();
   if (R.tab === 'xw' && R.sub === 'board' && ST.xg) { ST.xg._fsAt = null; xwPaint(); }
 };
+/* after a new version loaded by itself: the same tab opens again, and a line says why the page blinked */
+{ const u = updRead(); if (u.tab) {
+  try { sessionStorage.setItem(UPD, JSON.stringify({ at: u.at })); } catch (e) { /* ignore */ }
+  if (TABS.includes(u.tab) && !DEEP && !LOC_CHAL) R = { tab: u.tab, sub: null };
+  setTimeout(() => toast('פשיטא התעדכנה לגרסה ' + VERSION), 600);
+} }
 try { history.replaceState(R, ''); } catch (e) { /* ignore */ }
 /* a link to a game (DEEP) draws the game first, not the home screen: no flash of the learning screen and no tab_switch to
    it; the home screen stays the history entry under the game, so "חזרה" leads there */
@@ -344,6 +366,7 @@ else if (/"open":true/.test((() => { try { return localStorage.getItem(XKEY) || 
 const idleDo = fn => { if ('requestIdleCallback' in window) requestIdleCallback(fn, { timeout: 3000 }); else setTimeout(fn, 200); };
 /* a scope of chapters or pages (SC.by) counts every place a word appears, so occ.js comes in this first step too */
 whenIdle(() => need(WDN.concat(SC.by === 'perek' || SC.by === 'daf' ? ['occ'] : []), 'low').catch(() => { /* offline before the first visit ended */ }), 0);
+whenIdle(nkWait, 6000);
 whenIdle(() => need(['occ', 'bank', 'xwclues'], 'low').then(() => {
   if (!R.sub && !sheetOpen && !(drawn[R.tab] && drawn[R.tab].ver === ver)) render(false);
   idleDo(() => { paintRest(); idleDo(() => { xwInit(); warmCache(); }); });
@@ -364,7 +387,7 @@ setInterval(() => {
 }, 60000);
 /* a read-only look inside, for the automated tests only */
 if (/[?&]test\b/.test(location.search)) window.__t = { pools: () => { const r = { quiz: quizItems(), xw: xwPool() }; r.games = gamePool(0); r.xwSrc = xwCfg.src; r.by = SC.by; r.kind = SC.kind; return r; }, wdScore: (a, b) => wdScore(a, b), wdClues: () => window.DAILY.wordle.map(r => { const e = xwEntry(r[0], r[1]), c = WDC[xwSrc(e) + ':' + e.w] || ''; return [e.w, c, c && rootLeak(e.w, c.replace(/_+/g, ' ')), !!c && answerInGloss(e.w, c)]; }), wdShare: () => wdShareText(), streak: l => streakOf(l), streakInfo: l => streakInfo(l), hold: () => holdLabel(), grade: (w, ok, rc) => grade(BYID.get(w), ok, rc), newToday: () => newToday(), backupDue: () => backupDue(), prog: w => S.prog[pid(BYID.get(w))], known: w => isKnown(BYID.get(w)), game: () => ST.game, xw: () => ST.xg, wd: () => ST.wd, wdDict: () => [...wdDict()], wdValid: w => wdValid(w), heLoaded: () => !!window.HE_WORDS5, openDaily: day => { const b = xwDailyBoard(day); const g = xwGame(b); g.day = day; xwOpen(g); }, R: () => R, quiz: () => ST.quiz, shown: () => shownTab, session: () => ST.session, edition: d => xwEdition(d || localDay()), allDaily: () => window.DAILY.boards.map((d, i) => !!xwFromRefs(d.R, d.C, d.words)).filter(x => !x).length, glossFor: (w, m) => { const e = BYID.get(w) || BK.find(b => b.w === w); return e ? getGlossForMode(e, m) : ''; }, xwTry: () => xwTry(shuffle(xwPool())), xwPool: () => xwPool(), xwCfg: () => xwCfg, xwGloss: e => getGlossForMode(e, 'crossword'), archXW: n => openArchXW(n), archWD: n => openArchWD(n), archMax: () => archMax(), openArchive: () => openArchive(), openSettings: () => openSettings(), updBar: () => updBar(() => {}), openPrep: d => openPrep(d), leak: e => { const o = xwOv(e); return !o && rootLeak(e.w, String(e.cn || e.xe ? e.s : short(e)).replace(/\s*\([^)]*\)/g, '')); }, cards: () => [...BYID.keys()], pkDafs: k => pkDafs(k), locShare: () => locShareText(), locLink: () => locLink(ST.game), locSeed: () => locSeedOf(ST.game.qs), dafPts: d => dafPts(d), xwTwo: () => (xwInit(), XW_TWO.map(e => e.w)), xwExt: () => (xwInit(), XW_ALL.concat(XW_TWO)).filter(e => e.ext).map(e => [e.w, e.m0, e.i]),
-  today: () => today(), applyBackup: o => applyBackup(o), backupText: () => backupText(), setProg: (w, p) => { S.prog[pid(BYID.get(w))] = p; save(); }, pickMode: w => pickMode({ e: BYID.get(w), isNew: false }), markKnown: w => markKnown(BYID.get(w)), studyOk: w => studyOk(BYID.get(w)), exHtml: i => exHtml(D[i]), studyMode: () => studyMode(), groupQueue: l => groupQueue(l.map(x => ({ e: BYID.get(x.w), isNew: !!x.n }))), planMode: (w, isNew) => planMode({ e: BYID.get(w), isNew: !!isNew }), nav: (t, s) => nav(t, s),
+  today: () => today(), applyBackup: o => applyBackup(o), backupText: () => backupText(), setProg: (w, p) => { S.prog[pid(BYID.get(w))] = p; save(); }, pickMode: w => pickMode({ e: BYID.get(w), isNew: false }), markKnown: w => markKnown(BYID.get(w)), studyOk: w => studyOk(BYID.get(w)), exHtml: (i, all) => exHtml(D[i], all), nkText: i => nkText(D[i]), studyMode: () => studyMode(), groupQueue: l => groupQueue(l.map(x => ({ e: BYID.get(x.w), isNew: !!x.n }))), planMode: (w, isNew) => planMode({ e: BYID.get(w), isNew: !!isNew }), nav: (t, s) => nav(t, s),
   /* every lazy file in and the crossword pools built (1.16.1), for tests that look at the data before a screen asked for it */
   ready: () => need(['occ', 'bank', 'xwclues', 'daily', 'wdclues']).then(() => { xwInit(); return true; }) };
 

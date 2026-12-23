@@ -8,8 +8,8 @@
    4. for a text that stands in more than three places, one row with their number, opened by a tap.
    The logic is in tr-core.js. On the first visit here the whole Talmud (www/gemara) is downloaded for offline use, with its
    progress on screen. Nothing that is typed leaves the device, unless the reader sends a report by mail */
-import { biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, litParts, shasAt, shasPlace, shasSearch, shasStarts, trIndex, trKey, trNorm, trSame, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead } from './tr-core.js';
-import { $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
+import { biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, litParts, shasAt, shasPlace, shasSearch, shasStarts, trIndex, trKey, trNorm, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead } from './tr-core.js';
+import { need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
 import { termHits, termOf, termRole } from './terms.js';
 import { copyText } from './xw.js';
 import { openEntry, roleHtml } from './dict.js';
@@ -28,6 +28,7 @@ function keep() { try { localStorage.setItem(TKEY, JSON.stringify(mem)); } catch
 async function loadGloss() {
   if (!G) { await loadScript('gemara/gloss.js', 'high'); G = glossRead(window.GLOSS, window.GLOSS_HE); }
   if (!V) { await loadScript('gemara/verbs.js', 'high'); V = verbRead(window.VERBS); }
+  if (!window.NIKUD) await need(['nikud'], 'high').catch(() => { /* offline on a first visit: no word is known to be read in two ways */ });
 }
 const shards = new Map();
 async function loadShas() {
@@ -97,7 +98,24 @@ function setOwn(text, t) { const k = ownKey(text); if (t) S.edits[k] = t; else d
 function wordIndex() { return words || (words = trIndex(D.map(e => ({ w: e.w, alt: e.v })))); }
 function termIndex() { if (!terms) { terms = D.filter(e => e.p).concat(CN); terms.ix = trIndex(terms.map(e => ({ w: e.w.replace(/\([^)]*\)/g, ' '), alt: e.v || [] }))); } return terms; }
 function unitHe(u) { return tr.pick[u.k] || u.he || (u.i >= 0 && !u.plain ? u.pre + trShort(gloss(D[u.i])) : ''); }
-const translate = tokens => trWords(tokens, wordIndex(), G, ownIndex());
+const translate = tokens => trWords(tokens, wordIndex(), G, ownIndex()).map(twoWays);
+const senses = u => u.i < 0 || u.plain ? [] : trSenses(gloss(D[u.i]), nkRow(D[u.i]), u.pre);
+/* 2.0.0: a word that is read in two ways, each with its meaning, is marked with a doubt when nothing around it tells which one it is,
+   and all its meanings are offered. CALM: in these the usual meaning is right in 95% of the places of the whole Talmud or more */
+const CALM = new Set(['תנא', 'עליה', 'כסא', 'מסייע', 'סמיך', 'מנייהו']);
+function twoWays(u) {
+  if (u.own || u.plain || u.d || u.near || u.i < 0 || !Array.isArray(nkRow(D[u.i])) || CALM.has(D[u.i].w)) return u;
+  const now = unitHeOf(u); return Object.assign({}, u, { d: true, o: [...new Set(u.o.concat(senses(u)))].filter(t => t !== now) });
+}
+/* the words settled by the commentary on the places found: where it translates the word in another of its meanings, that one is
+   shown (חמרא in "אתא חמרא ובטש לשרגא" is a donkey). Places that differ leave the word in doubt */
+function settle(us, tokens, cards) {
+  const all = cards.map(c => trSettle(us, tokens, c.rows.flatMap(r => r.cut || []), senses));
+  return !all.length ? us : us.map((u, k) => {
+    const vs = all.map(a => a[k]).filter(v => v.settled); if (!vs.length) return u;
+    const hs = [...new Set(vs.map(unitHeOf))]; return hs.length === 1 ? vs[0] : Object.assign({}, vs[0], { d: true, o: [...new Set(hs.slice(1).concat(vs[0].o))] });
+  });
+}
 
 /* ---------- 1. the source ---------- */
 /* everything a source card shows, as plain data, so the history can keep it for use without a network */
@@ -215,7 +233,7 @@ function reviewHtml(e) { return S.prog[pid(e)] ? '<span class="small muted">' + 
 /* brief: the role is told in the section of the terms, and the card leaves it out */
 function entryHtml(e, brief) {
   const t = brief ? null : termOfEntry(e);
-  return '<div class="trentry"><div class="row between"><b>' + esc(e.w) + '</b>' + starHtml(e) + '</div><p>' + esc(gloss(e)) + '</p>' + (t ? roleHtml(t) : '') + '<span class="src">' + esc(e.cn ? cSource(e) : countLine(e)) + '</span>' +
+  return '<div class="trentry"><div class="row between"><b>' + vw(e) + '</b>' + starHtml(e) + '</div><p>' + esc(gloss(e)) + '</p>' + (t ? roleHtml(t) : '') + '<span class="src">' + esc(e.cn ? cSource(e) : countLine(e)) + '</span>' +
     '<div class="tracts">' + reviewHtml(e) + '<button class="link" data-entry="' + esc(pid(e)) + '">לערך במילון</button></div></div>';
 }
 function termsHtml(list) {
@@ -349,7 +367,7 @@ function bind(box) {
 }
 function byId(k) { return BY.get(k) || CN.find(c => c.key === k); }
 /* the units again after an own translation was saved or taken back, with the source as it was found */
-function again() { res.us = unitsOf(res.tokens, res.terms); tr.open = -1; tr.pick = {}; draw(); remember(); }
+function again() { res.us = settle(unitsOf(res.tokens, res.terms), res.tokens, res.cards); tr.open = -1; tr.pick = {}; draw(); remember(); }
 function unitsOf(tokens, found) {
   const us = translate(tokens);
   /* the whole text is one entry, and its card already says what it means: here its words one by one */
@@ -386,7 +404,7 @@ async function run() {
       if (h && h.src && h.src.length) { r.cards = h.src; r.note = ''; } else r.note = 'החיפוש בש"ס נטען מהרשת, וכרגע אין חיבור. התרגום כאן הוא מילה במילה.';
     }
   }
-  r.done = true; draw();
+  r.us = settle(r.us, tokens, r.cards); r.done = true; draw();
   setTimeout(() => { if (me !== seq || res !== r) return; remember(); if (tracked !== tr.q) { tracked = tr.q; /* how much the box is used, never what was typed */ track('translate', { words: tokens.length, found: r.places.length }); } }, 1500);
 }
 let timer = null;

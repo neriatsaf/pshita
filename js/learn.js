@@ -1,6 +1,6 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
+import { vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
 import { drillOn, openTranslate } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
@@ -81,7 +81,7 @@ function holdHtml() {
 function openPrep(pick) {
   const free = Number.isInteger(pick), d = free ? pick : SC.d1, ws = D.filter(e => dafNum(e.a) === d).sort((x, y) => x.a - y.a || y.c - x.c), cs = CN.filter(e => dafNum(e.a) === d);
   /* a row: the word, then its gloss in a column of its own, and "נדיר" as a small tag at the end of the row (1.10.2) */
-  const row = e => '<div><b>' + esc(e.w) + '</b><span class="pg">' + esc(e.cn ? e.s : gloss(e)) + '</span>' + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</div>';
+  const row = e => '<div><b>' + vw(e) + '</b><span class="pg">' + esc(e.cn ? e.s : gloss(e)) + '</span>' + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</div>';
   /* the new words of the page: what is not known yet (never studied, or still on the way), the words first, in the order of the page */
   const fresh = ws.concat(cs).filter(e => studyOk(e) && !isKnown(e));
   openSheet('<div class="row between shead" id="pr-head"><h2>הכנה לדף ' + esc(gem(d)) + '</h2><button class="link" id="pr-close">סגירה</button></div>' +
@@ -224,14 +224,14 @@ function renderSession() {
     inner = cn
       ? '<span class="tag">מושג חדש, ' + esc(TOPICS[e.t]) + '</span><div class="' + wordCls(e.w) + '">' + esc(e.w) + '</div><div class="answer">' + esc(e.s) + '</div>' + explainHtml(e) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותו</button></div>'
-      : '<span class="tag">מילה חדשה</span><div class="' + wordCls(e.w) + '">' + esc(e.w) + '</div>' +
-        '<div class="answer">' + esc(gloss(e)) + '</div>' + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e) +
+      : '<span class="tag">מילה חדשה</span><div class="' + wordCls(e.w) + '">' + vw(e) + '</div>' +
+        '<div class="answer">' + esc(gloss(e)) + '</div>' + nkHtml(e) + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותה</button></div>';
   } else if (m.type === 'flip') {
     const front = s.rev ? '<span class="tag">' + (cn ? 'איזה מושג מתאים להגדרה?' : 'איזו מילה מתאימה לפירוש?') + '</span><div class="' + revCls(cn ? e.s : gloss(e)) + '">' + esc(cn ? e.s : gloss(e)) + '</div>'
-                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + esc(e.w) + '</div>';
+                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + (s.stage === 'ask' ? esc(e.w) : vw(e)) + '</div>';
     const back = cn ? '<div class="answer">' + (s.rev ? '<span class="word md">' + esc(e.w) + '</span>' : esc(e.s)) + '</div>' + explainHtml(e)
-                    : '<div class="answer">' + (s.rev ? '<span class="word md">' + esc(e.w) + '</span>' : esc(gloss(e))) + '</div>' + srcHtml(e) + exHtml(e);
+                    : '<div class="answer">' + (s.rev ? '<span class="word md">' + vw(e) + '</span>' : esc(gloss(e))) + '</div>' + nkHtml(e) + srcHtml(e) + exHtml(e);
     inner = front + (s.stage === 'ask' ? '<button class="btn wide" id="show">הצגת התשובה</button>'
       : back + '<div class="two"><button class="btn bad" id="no">לא ידעתי</button><button class="btn good" id="yes">ידעתי</button></div>') +
       '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>';
@@ -400,7 +400,7 @@ function openPkWords(k) {
   openSheet('<div class="row between shead" id="mpk-head"><h2>פרק ' + ordPk(k) + ': ' + esc(PEREKS[k][0]) + '</h2><button class="link" id="mpk-back">חזרה</button></div>' +
     '<p class="small muted">' + r.known + ' בשליטה, ' + r.learning + ' בלמידה, ' + r.fresh + ' חדשות</p>' +
     '<button class="btn wide" id="mpk-go">תרגול מילות הפרק</button>' +
-    '<div class="review prep mpwords">' + l.map(e => '<div>' + mark(e) + '<b>' + esc(e.w) + '</b><span class="pg">' + esc(gloss(e)) + '</span></div>').join('') + '</div>');
+    '<div class="review prep mpwords">' + l.map(e => '<div>' + mark(e) + '<b>' + vw(e) + '</b><span class="pg">' + esc(gloss(e)) + '</span></div>').join('') + '</div>');
   $('mpk-back').onclick = () => openMyProgress();
   $('mpk-go').onclick = () => { closeSheet(); SC.kind = 'words'; SC.by = 'perek'; SC.pereks = [k]; saveSc(); track('my_progress_chapter', { pk: k + 1 }); startSession(); };
 }

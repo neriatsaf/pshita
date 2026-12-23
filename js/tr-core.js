@@ -76,12 +76,12 @@ function glossRead(text, he) {
    { he: null when beside this neighbour the word is Hebrew and stays as it is, o: other translations, d: in doubt } */
 function glossPick(line, prev, next) {
   const f = line.split('|'), last = f[f.length - 1], o = last[0] === '?' && f.length > 1 ? last.slice(1).split(';') : [];
-  for (const mark of ['>' + next + '=', '<' + prev + '=']) for (let k = 1; k < f.length; k++) if (f[k].startsWith(mark)) return { he: f[k].slice(mark.length) || null, o: [f[0]].concat(o), d: false };
+  for (const mark of ['>' + next + '=', '<' + prev + '=']) for (let k = 1; k < f.length; k++) if (f[k].startsWith(mark)) return { he: f[k].slice(mark.length) || null, o: [f[0]].concat(o), d: false, near: true };
   return { he: f[0], o, d: f.indexOf('~') > 0 };
 }
 /* the words of a text as units: { t the words as typed, k the first one, len how many, p the punctuation after them, i the entry of
    the dictionary or -1, pre the Hebrew of the prefix letters, he the translation in this context or '', o other translations,
-   d in doubt }. The longest expression wins, since the words together settle what each one means. For the same length: an
+   d in doubt, near: true when the word beside it settled its meaning }. The longest expression wins, since the words together settle what each one means. For the same length: an
    expression of the dictionary, then G (glossRead), then a word of the dictionary; own (words -> translation) is what the reader
    wrote, and it comes first of all (own: true in the unit). A prefix is taken off only when the word as it stands is not known, and at least three
    letters must stay (two after ו and ד) */
@@ -90,7 +90,7 @@ function trWords(tokens, ix, G, own) {
   const get = ns => { const a = ix.exact.get(ns.join(' ')); return a !== undefined ? a : ix.loose.get(ns.map(trSpell).join(' ')); };
   const ctx = (key, k, len) => { const l = G && G.map.get(key); return l ? glossPick(l, N[k - 1] || '^', N[k + len] || '$') : null; };
   const rests = (w, len) => TR_PRE.filter(([p]) => (len === 1 || p === 'ו' || p === 'ד') && w.startsWith(p) && w.length - p.length >= (len > 1 || p === 'ו' || p === 'ד' ? 2 : 3));
-  const unit = (i, pre, g, more) => Object.assign({ i: i === undefined ? -1 : i, pre, he: g && g.he ? pre + g.he : '', o: g ? g.o.map(x => pre + x) : [], d: !!(g && g.d) }, more);
+  const unit = (i, pre, g, more) => Object.assign({ i: i === undefined ? -1 : i, pre, he: g && g.he ? pre + g.he : '', o: g ? g.o.map(x => pre + x) : [], d: !!(g && g.d) }, g && g.near ? { near: true } : null, more);
   const mine = own || new Map(); let far = 0; for (const x of mine.keys()) far = Math.max(far, x.split(' ').length);
   for (let k = 0; k < N.length;) {
     if (tokens[k].head) { out.push(Object.assign({ t: tokens[k].t, k, len: 1, p: tokens[k].p }, unit(-1, '', null, { plain: true }))); k++; continue; }
@@ -413,6 +413,57 @@ function ctxFold(r, lo, hi, i0, i1) {
   return out.reduce((l, x) => { if (!x.open && x.to - x.from <= 2) x.open = true; const p = l[l.length - 1]; if (p && p.open && x.open) p.to = x.to; else l.push(x); return l; }, []);
 }
 
+/* the meanings a gloss gives, each short, with the Hebrew of the prefix letters before it; ways: the readings of the word when it
+   is read in more than one way ([[meaning, reading], ...], nikud.js): חַמְרָא "יין", חֲמָרָא "חמור" */
+function trSenses(g, ways, pre) {
+  const cut = t => String(t).replace(/\([^)]*\)/g, '').split(/[;,]/).map(x => x.trim()).filter(x => x && !x.includes(':') && x.split(' ').length <= 4);
+  return [...new Set(cut(g).concat(Array.isArray(ways) ? ways.flatMap(x => cut(x[0])) : []))].map(x => (pre + x).replace(/\s+/g, ' '));
+}
+/* the words of the commentary as pieces: the words of the Gemara (keys) that one [..] translates, and that translation */
+function biurPieces(parts) {
+  const out = []; let last = null;
+  for (const p of parts) {
+    if (p.g) { if (last !== null) out.push({ w: last, he: '' }); last = p.t; continue; }
+    if (last === null) continue;
+    const m = /^[\s.,:;?!"'״׳()\-]*\[([^\]]*)\]?/.exec(p.t), at = last.lastIndexOf('~');
+    if (m && at > 0) out.push({ w: last.slice(0, at), he: '' });
+    out.push({ w: m && at >= 0 ? last.slice(at) : last, he: m ? m[1].replace(/\([^)]*\)/g, ' ') : '' }); last = null;
+  }
+  if (last !== null) out.push({ w: last, he: '' });
+  return out.map(x => ({ k: trTokens(x.w.replace(/~/g, '')).map(t => trKey(t.n)), he: x.he })).filter(x => x.k.length);
+}
+/* a Hebrew word without prefix letters, and without ו and י, so "ובעט" meets "בעט" and "החמור" meets "חמור" */
+function heStems(w) {
+  const out = new Set(); let x = trNorm(w);
+  for (let k = 0; k < 3; k++) { const y = x.length > 3 ? x.replace(/[וי]/g, '') : x; if (y) out.add(y); if (x.length > 3 && /^[והשלבכמ]/.test(x)) x = x.slice(1); else break; }
+  return out;
+}
+/* whether a translation of a word stands in the translation of its piece: every word of it that says something */
+const HE_THIN = new Set(['הוא', 'היא', 'הם', 'הן', 'את', 'של', 'זה', 'זו', 'אני', 'אנו', 'אתה', 'לו', 'לה', 'בו', 'בה', 'גם', 'רק'].map(trNorm));
+function heIn(t, bag) {
+  const ws = String(t).split(/[^א-ת"'״׳]+/).map(trNorm).filter(Boolean), full = ws.filter(w => !HE_THIN.has(w)), use = full.length ? full : ws;
+  return use.length > 0 && use.every(w => full.length ? [...heStems(w)].some(x => bag.stems.has(x)) : bag.words.has(w));
+}
+/* the units of trWords settled by the commentary on that very place (parts of biurCut): a unit whose translation is not in the
+   commentary's, while another meaning of it is, takes that meaning; one that is there is no longer in doubt. senses(u): the
+   meanings the dictionary gives the unit. Returns new units, k by k; settled: the commentary decided */
+function trSettle(us, tokens, parts, senses) {
+  const ps = biurPieces(parts), G = ps.flatMap((p, x) => p.k.map(k => ({ k, x }))), Q = tokens.map(t => trKey(t.n)), n = Q.length, m = G.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = trSame(Q[i], G[j].k) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const to = new Array(n).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m;) if (trSame(Q[i], G[j].k) && L[i][j] === L[i + 1][j + 1] + 1) to[i++] = G[j++].x; else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+  const bags = ps.map(p => { const ws = p.he.split(/[^א-ת"'״׳]+/).map(trNorm).filter(Boolean); return { n: ws.length, words: new Set(ws), stems: new Set(ws.flatMap(w => [...heStems(w)])) }; });
+  return us.map(u => {
+    if (u.own || u.plain) return u;
+    const at = to.slice(u.k, u.k + u.len), bag = at.length && at[0] >= 0 && at.every(x => x === at[0]) ? bags[at[0]] : null, ms = senses(u), now = u.he || ms[0] || '';
+    if (!bag || !bag.n || !now) return u;
+    if (heIn(now, bag)) return u.d ? Object.assign({}, u, { d: false, settled: true }) : Object.assign({}, u, { settled: true });
+    const other = ms.concat(u.o).find(t => t !== now && heIn(t, bag)), thin = other ? other.split(' ').filter(w => !HE_THIN.has(trNorm(w)) || bag.words.has(trNorm(w))).join(' ') : '';
+    return other ? Object.assign({}, u, { he: thin || other, o: [now].concat(u.o.filter(t => t !== other)), d: false, settled: true }) : u;
+  });
+}
+
 /* the literal translation out of the commentary itself: the words of the Gemara, with those that have a translation in brackets
    replaced by it, and without the explanation: [{ t, he: true for a translation }] */
 function litParts(parts) {
@@ -435,4 +486,4 @@ function litParts(parts) {
   return out;
 }
 
-export { biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trLike, trNorm, trOdd, trPlain, trSame, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };
+export { biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trLike, trNorm, trOdd, trPlain, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };

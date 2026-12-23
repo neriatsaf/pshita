@@ -114,6 +114,13 @@ textarea{min-height:84px;resize:vertical}
 .tag{font-size:.8rem;font-weight:700;color:var(--muted)}
 .word{font-family:var(--f-word);font-weight:700;font-size:2.5rem;line-height:1.2;overflow-wrap:anywhere;text-wrap:balance}
 .word.md{font-size:1.9rem}
+/* the vowel points (2.0): room for them between two lines, and the readings of a word that is read differently in each meaning */
+.word{line-height:1.35}
+.item .w,.review b,.trentry b{line-height:1.5}
+.nkways{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.98rem;color:var(--muted)}
+.nkways[hidden]{display:none}
+.nkways b{font-family:var(--f-word);font-size:1.3rem;font-weight:700;line-height:1.5;color:var(--ink)}
+.detail .nkways{align-items:flex-start}
 .word.sm{font-size:1.35rem;font-weight:500}
 .word.rv{font-weight:600}.word.rv.md{font-size:1.75rem}.word.rv.sm{font-size:1.35rem;font-weight:500}
 .answer{font-size:1.2rem;font-weight:600;border-top:1px dashed var(--line);padding-top:14px;width:100%;overflow-wrap:anywhere}
@@ -680,6 +687,9 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .ctx .ctxt{margin:0;font-size:1.05rem;line-height:1.6;overflow-wrap:anywhere}
 .ctx mark{background:var(--gold-soft);color:var(--ink);font-weight:700;border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--gold)}
 .detail .ctx{margin:6px 0 10px}
+.ctx .csense{font-size:.95rem;font-weight:700;color:var(--ink)}
+.ctx .cone{display:flex;flex-direction:column;gap:4px}
+.ctx .cone + .cone{margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
 .credit{font-size:.75rem;opacity:.85;border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
 .about-foot{text-align:center;margin-top:16px}
 .about-foot a,.about-link a{color:var(--brand);font-weight:700;display:inline-block;padding:10px 4px;min-height:44px;box-sizing:border-box}
