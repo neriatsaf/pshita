@@ -84,7 +84,7 @@ function rootLeak(ans, clue) {
    The callers ask it of the expanded store only (the chosen store and the concepts are never left out by it), and the words
    of HE_KEEP are Aramaic or Talmudic forms of their own that only look so (פריש, ביך, אבוהון, נייחן, לרכוכי...).
    An entry whose meaning is more than one word (חכים: "מחכים, נעשה חכם") is never caught, and needs no place in the list */
-const HE_KEEP = new Set(('פריש ביך ידיע תשעין חכימת אבוהון נייחן תלמידיהון אבוך הוית אמרית קריבית שאילית ידעיתון תרצת שליף פסיל שליט טריד סתיר חליש קביע צליל זקיף מהיל חתים פשיט גביל לקיט גניב סביל נקיל טב ניגזר ניגמור ניפרוס תיפשיט מיגליין גליין מיפקיד מידביק מיגבל מיסתכן מיקיל מישך מצלח מסרח מקפד מפקר כוויץ לינק קביר לרכוכי לקרורי לקבולי לזילזולי להרהורי מזוני חמימי חרדלי נרדי עפרי ארנקי בנייני בישולי ספוקי טיבותיך שקיך אחריני ידן ידעין נבחין כאיבין הוויין מאיסן').split(' '));
+const HE_KEEP = new Set(('פריש ביך ידיע תשעין אבוהון נייחן תלמידיהון אבוך הוית אמרית קריבית שאילית ידעיתון תרצת פסיל שליט טריד סתיר חליש קביע צליל מהיל חתים גביל לקיט גניב סביל נקיל טב ניגזר ניפרוס מיגליין גליין מיפקיד מידביק מיגבל מיסתכן מיקיל מצלח מסרח מקפד מפקר כוויץ לינק קביר לרכוכי לקרורי לקבולי לזילזולי להרהורי מזוני חמימי נרדי עפרי ארנקי בנייני בישולי ספוקי טיבותיך שקיך אחריני ידן ידעין נבחין כאיבין הוויין מאיסן').split(' '));
 const heKey = w => { let k = String(w).replace(/[\u0591-\u05C7]/g, '').replace(/[ךםןףץ]/g, c => FIN[c]).replace(/[וי]/g, ''); if (k.endsWith('נ')) k = k.slice(0, -1) + 'מ'; return k; };
 function plainHebrew(w, gloss) {
   const a = String(w).replace(/[\u0591-\u05C7]/g, '').trim(), g = String(gloss).replace(/[\u0591-\u05C7]/g, '').trim();

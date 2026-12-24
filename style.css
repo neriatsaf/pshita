@@ -852,6 +852,7 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .trgap{min-height:44px;border:1px dashed var(--line);border-radius:10px;background:none;color:var(--brand);font:inherit;font-weight:600}
 .trbiur,.trrashi p{font-size:1rem;line-height:1.75;color:var(--muted)}
 .trbiur b,.trrashi b{font-family:var(--f-word);font-size:1.14rem;color:var(--ink)}
+.trbiur b i{font-style:normal;font-weight:400;color:var(--muted)}
 .trbiur em{font-style:normal;font-weight:700;color:var(--brand)}
 .trcredit{margin:0}
 .tracts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
