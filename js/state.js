@@ -13,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.0.2';
+const VERSION = '2.0.3';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -414,6 +414,19 @@ function countLine(e) {
   return (e.c === 1 ? 'פעם אחת' : e.c === 2 ? 'פעמיים' : e.c + ' פעמים') + ' במסכת' + (e.ext ? ', במשנה ובגמרא' : '');
 }
 let toastTimer = null;
+/* a text box as tall as its text (2.0.3, owner): one line when it is empty, taller with the text, and from the max-height of style.css on it scrolls inside.
+   fitText after its text was set by the code; bindFit once, for all the rest: typing, a paste, a turn of the phone, a box that comes into sight, a font that loads */
+function fitText(el) {
+  if (!el.clientWidth) return; const p = el.closest('.panel'), top = p ? p.scrollTop : 0, s = el.style;
+  s.height = 'auto'; s.overflowY = 'hidden'; s.height = el.scrollHeight + el.offsetHeight - el.clientHeight + 'px';
+  if (el.scrollHeight > el.clientHeight + 1) s.overflowY = 'auto';
+  if (p && p.scrollTop !== top) p.scrollTop = top;
+}
+function bindFit(el) {
+  let w = 0; el.dataset.fit = ''; el.addEventListener('input', () => fitText(el)); fitText(el);
+  if (window.ResizeObserver) new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; fitText(el); } }).observe(el);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitText(el));
+}
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2200); }
 let timers = [];
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
@@ -802,4 +815,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };
+export { bindFit, fitText, nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };

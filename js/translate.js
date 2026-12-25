@@ -9,13 +9,13 @@
    The logic is in tr-core.js. On the first visit here the whole Talmud (www/gemara) is downloaded for offline use, with its
    progress on screen. Nothing that is typed leaves the device, unless the reader sends a report by mail */
 import { litStart, litAsk, biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, inHebrew, inVerse, litParts, shasAt, shasPlace, shasSearch, shasStarts, trIndex, trJoin, trKey, trKnow, trMaybeVerse, trNorm, trNot, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trVerse, trWords, verbPick, verbRead } from './tr-core.js';
-import { need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
+import { bindFit, fitText, need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
 import { termHits, termOf, termRole } from './terms.js';
 import { copyText } from './xw.js';
 import { openEntry, roleHtml } from './dict.js';
 
 /* the words that only whole phrases translate; the name changes with what is in it, and tools/make-forms.js writes it here */
-const FORMS = 'gemara/forms-ce0f6b32.js';
+const FORMS = 'gemara/forms-204a3123.js';
 const MAX = 1500, AUTO = 3, HIST = 20, OWN = 'תרגום:', EXAMPLES = ['היכי דמי', 'דעלך סני לחברך לא תעביד', 'בשלמא גזלן וירדן דקא חזי להו ומיאש'];
 const tr = { q: '', open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, wrong: '' };
 let view = null, seq = 0, words = null, terms = null, G = null, V = null, io = null, tracked = '', res = null;
@@ -110,7 +110,7 @@ const translate = tokens => trWords(tokens, wordIndex(), G, ownIndex()).map(twoW
 const senses = u => u.i < 0 || u.plain ? [] : trSenses(gloss(D[u.i]), nkRow(D[u.i]), u.pre);
 /* 2.0.0: a word that is read in two ways, each with its meaning, is marked with a doubt when nothing around it tells which one it is,
    and all its meanings are offered. CALM: in these the usual meaning is right in 95% of the places of the whole Talmud or more */
-const CALM = new Set(['תנא', 'עליה', 'כסא', 'מסייע', 'סמיך', 'מנייהו', 'מילי', 'ניחא', 'מילתא', 'קרא', 'הוה', 'טעמא', 'ליכא', 'מינה', 'תנינא']);
+const CALM = new Set(['תנא', 'עליה', 'כסא', 'מסייע', 'סמיך', 'מנייהו', 'מילי', 'ניחא', 'מילתא', 'קרא', 'הוה', 'טעמא', 'ליכא', 'מינה', 'תנינא', 'גמר']);
 function twoWays(u) {
   if (u.own || u.plain || u.d || u.near || u.i < 0 || !Array.isArray(nkRow(D[u.i])) || CALM.has(D[u.i].w)) return u;
   const now = unitHeOf(u); return Object.assign({}, u, { d: true, o: [...new Set(u.o.concat(senses(u)))].filter(t => t !== now) });
@@ -305,7 +305,7 @@ function verbHtml(w, he) {
 function meanings(u) {
   const now = unitHe(u), out = [], seen = new Set(), put = t => { t = String(t || '').trim(); const k = trTokens(t).map(x => x.n).join(' '); if (k && !seen.has(k)) { seen.add(k); out.push(t); } };
   put(u.he); u.o.forEach(put);
-  if (u.i >= 0 && !u.plain) String(gloss(D[u.i])).replace(/\([^)]*\)/g, '').split(/[;,]/).filter(x => x.trim().split(' ').length <= 4).slice(0, 4).forEach(x => put(trJoin(u.pre, x.trim())));
+  if (u.i >= 0 && !u.plain) String(gloss(D[u.i])).replace(/\([^)]*\)/g, '').split(/[;,]/).filter(x => x.trim().split(' ').length <= 4).slice(0, 4).forEach(x => put(trJoin(u.pre, x.trim().replace(/^גם: /, ''))));
   if (now && !out.includes(now)) out.unshift(now);
   return out;
 }
@@ -470,14 +470,14 @@ async function run() {
 }
 let timer = null;
 function typed(v, now) { Object.assign(tr, { q: v.slice(0, MAX), open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, wrong: '' }); clearTimeout(timer); timer = setTimeout(() => run().catch(() => toast('התרגום לא נטען. נסו שוב')), now ? 0 : 180); }
-function put(q) { $('tr-q').value = q; typed(q, true); }
+function put(q) { const el = $('tr-q'); el.value = q; fitText(el); typed(q, true); }
 /* root: the box dict.js keeps for this part, under the switch of the dictionary tab; q: a text to start with */
 function renderTranslate(root, q) {
   view = root; if (q) tr.q = q;
   root.innerHTML = '<div class="row between"><label class="label" for="tr-q">מארמית לעברית</label><button class="link" id="tr-clear" hidden>ניקוי</button></div>' +
-    '<textarea id="tr-q" maxlength="' + MAX + '" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false">' + esc(tr.q) + '</textarea>' +
+    '<textarea id="tr-q" rows="1" maxlength="' + MAX + '" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false">' + esc(tr.q) + '</textarea>' +
     '<div id="tr-dl"></div><div id="tr-out" aria-live="polite"></div>';
-  $('tr-q').oninput = ev => typed(ev.target.value);
+  bindFit($('tr-q')); $('tr-q').oninput = ev => typed(ev.target.value);
   $('tr-clear').onclick = () => { put(''); $('tr-q').focus(); };
   dlDraw(); typed(tr.q, true);
   /* the browser tests download only when they ask (&shas) */

@@ -41,16 +41,19 @@ function xwSplit(e) { const p = e.w.trim().split(/\s+/); return p.length > 1 ? '
 /* a definition rewritten for the crossword (xwclues.js) replaces one that shows the answer or is too short to solve;
    the dictionary keeps the original */
 let XWC = {};
-function xwOv(e) { return XWC[xwSrc(e) + ':' + e.w]; }
+function xwOv(e) { return e.was || XWC[xwSrc(e) + ':' + e.w]; }
 function xwClue(e) { return getGlossForMode(e, 'crossword') + xwSplit(e); }
 function xwDef(e) { return (xwOv(e) || (e.cn || e.xe ? e.s : gloss(e))) + xwSplit(e); }
-/* a board from its word list: [source, index, arrow, clue cell] on R rows and C columns */
-function xwFromRefs(R, C, refs) {
+/* a board from its word list: [source, index, arrow, clue cell] on R rows and C columns. ed: the edition of a daily board, which
+   keeps the definitions it was shown with, also when the dictionary has changed since (XW_PAST, xwclues.js) */
+function xwFromRefs(R, C, refs, ed) {
+  const past = (window.XW_PAST || {})[ed] || {};
   const L = new Array(R * C).fill(''), K = new Array(R * C).fill(null), words = [];
   for (const [src, i, t, clue, wtext] of refs) {
     /* a saved board names each word by its place in the store; when the store has changed since (a term taken out of the bank),
        the place may now hold another word, and the board is not rebuilt from it */
-    const e = xwEntry(src, i); if (!e || !XNAME[t] || (wtext && wtext !== e.w)) return null;
+    let e = xwEntry(src, i); if (!e || !XNAME[t] || (wtext && wtext !== e.w)) return null;
+    if (past[e.w]) e = Object.create(e, { was: { value: past[e.w] } });
     const ans = xwAns(e), p = xwCells(t, Math.floor(clue / C), clue % C, ans.length);
     if (p.cells.some(q => q[0] < 0 || q[1] < 0 || q[0] >= R || q[1] >= C)) return null;
     const cells = p.cells.map(q => q[0] * C + q[1]);
@@ -81,7 +84,7 @@ function xwEdition(day) {
 }
 function xwDailyBoard(day) {
   const bs = (window.DAILY && window.DAILY.boards) || []; if (!bs.length) return null;
-  const ed = xwEdition(day), d = bs[(ed - 1) % bs.length], b = xwFromRefs(d.R, d.C, d.words);
+  const ed = xwEdition(day), d = bs[(ed - 1) % bs.length], b = xwFromRefs(d.R, d.C, d.words, ed);
   if (b) { b.theme = d.theme; b.anchor = true; b.ed = ed; }
   return b;
 }
@@ -275,7 +278,7 @@ function xwLoad() {
     /* a daily board belongs to its day: on a later day it is not offered again, and today's board starts clean */
     if (o.anchor && o.day && o.day !== localDay()) return null;
     const R = o.v === 2 ? o.R : XN, C = o.v === 2 ? o.C : XN;
-    const b = xwFromRefs(R, C, o.v === 2 ? o.words : o.words.map(w => ['d'].concat(w)));
+    const b = xwFromRefs(R, C, o.v === 2 ? o.words : o.words.map(w => ['d'].concat(w)), o.anchor ? o.ed : 0);
     if (!b) return null;
     if (o.v === 2) { b.ed = o.ed || 0; b.theme = o.theme || ''; b.anchor = !!o.anchor; }
     const g = xwGame(b), words = b.words;

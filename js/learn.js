@@ -1,6 +1,6 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
+import { bindFit, fitText, vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
 import { drillOn, openTranslate } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
@@ -105,10 +105,9 @@ const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה ז
    it the download of the Talmud: the home screen by itself loads nothing of it */
 const HOME_TR = '<form class="hometr" id="home-tr"><label for="htr-q">תרגום מארמית לעברית</label><div class="hometr-row"><textarea id="htr-q" rows="1" maxlength="1500" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false" enterkeyhint="search"></textarea><button class="btn" type="submit">תרגום</button></div></form>';
 function bindHomeTr() {
-  const f = $('home-tr'), q = $('htr-q'), send = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } q.value = ''; fit(); q.blur(); track('translate_home', {}); openTranslate(v); };
-  const fit = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight + 2, 160) + 'px'; };
+  const f = $('home-tr'), q = $('htr-q'), send = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } q.value = ''; fitText(q); q.blur(); track('translate_home', {}); openTranslate(v); };
   f.onsubmit = ev => { ev.preventDefault(); send(); };
-  q.oninput = fit;
+  bindFit(q);
   q.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } };
 }
 function renderLearn() {

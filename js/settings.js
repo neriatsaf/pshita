@@ -1,7 +1,7 @@
 /* פשיטא: sheets (settings, about, the first opening), backup and restore, protecting the progress, the daily
    reminder, the iPhone hint, and the cloud backup (sync.js) */
 import './wordle.js';   /* first: keeps the modules running in order */
-import { $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
+import { fitText, $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
 import { dayOf, studyMode, xwStreakInfo } from './learn.js';
 import { cleanBackup, readBackup } from './core.js';
 import { restoreTq, startDaily } from './quiz.js';
@@ -24,6 +24,7 @@ function closeSheet() { $('sheet-host').innerHTML = ''; sheetOpen = false; if (S
 document.addEventListener('keydown', ev => { if (ev.key !== 'Escape' || !sheetOpen) return; const sh = $('sheet'); if (sh && !sh.classList.contains('full') && !document.querySelector('.dpmodal')) closeSheet(); });
 function applyLook() {
   document.documentElement.setAttribute('data-size', S.settings.size || 'm');
+  for (const el of document.querySelectorAll('[data-fit]')) fitText(el);
   const dark = S.settings.theme === 'dark';
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   const b = document.getElementById('btn-theme'); if (b) { b.innerHTML = dark ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>'; b.setAttribute('aria-label', dark ? 'מעבר למצב בהיר' : 'מעבר למצב כהה'); }

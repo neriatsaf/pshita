@@ -769,6 +769,8 @@ function heAs(now, ws, n = '') {
     const and = /^ו.../.test(w) && !(there.length > w.length && trNorm(there).endsWith(trNorm(w))) ? 'ו' : '', a = w.slice(and.length), b = /^ו.../.test(there) && !/^ו/.test(a) ? there.slice(1) : there; let best = null;
     for (const [p, x] of cores(a)) for (const [q, y] of cores(b)) {
       const same = trNorm(x) === trNorm(y); if (!same && !(x.length > 2 && y.length > 2 && Math.abs(x.length - y.length) < 2 && trNorm(x).replace(V, '') === trNorm(y).replace(V, '') && trNorm(x).replace(V, '').length > 1)) continue;
+      /* the infinitive before its own verb stays one ("מידכר דכיר" [זוכר]: לזכור, and not "לזוכר") */
+      if (!same && p.endsWith('ל') && !q.includes('ל')) continue;
       /* a letter that only one of them has is a form of the verb ("הגיע", "מגיע"), but for the article of a name */
       const odd = p.endsWith('מ') !== q.endsWith('מ') || p.endsWith('ה') !== q.endsWith('ה') && !(same && !/ש/.test(p + q)); if (odd) continue;
       if (!best || p.length + q.length < best[0].length + best[1].length) best = [p, q, y];
@@ -951,4 +953,4 @@ function litParts(parts, pre = '') {
   return out;
 }
 
-export { litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };
+export { heAs, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };
