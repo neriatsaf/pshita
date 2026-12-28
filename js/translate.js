@@ -8,14 +8,14 @@
    4. for a text that stands in more than three places, one row with their number, opened by a tap.
    The logic is in tr-core.js. On the first visit here the whole Talmud (www/gemara) is downloaded for offline use, with its
    progress on screen. Nothing that is typed leaves the device, unless the reader sends a report by mail */
-import { litStart, litAsk, biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, inHebrew, inVerse, litParts, shasAt, shasPlace, shasSearch, shasStarts, trEnding, trIndex, trJoin, trKey, trKnow, trMaybeVerse, trNorm, trNot, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trVerse, trWords, verbPick, verbRead } from './tr-core.js';
+import { heSame, heWords, trKin, trOdd, trSage, litStart, litAsk, biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, inHebrew, inVerse, litParts, shasAt, shasPlace, shasSearch, shasStarts, trEnding, trIndex, trJoin, trKey, trKnow, trMaybeVerse, trNorm, trNot, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trVerse, trWords, verbPick, verbRead } from './tr-core.js';
 import { bindFit, fitText, need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
 import { termHits, termOf, termRole } from './terms.js';
 import { copyText } from './xw.js';
 import { openEntry, roleHtml } from './dict.js';
 
 /* the words that only whole phrases translate; the name changes with what is in it, and tools/make-forms.js writes it here */
-const FORMS = 'gemara/forms-74f5c13d.js';
+const FORMS = 'gemara/forms-66f266ce.js';
 const MAX = 1500, AUTO = 3, HIST = 20, OWN = 'תרגום:', EXAMPLES = ['היכי דמי', 'דעלך סני לחברך לא תעביד', 'בשלמא גזלן וירדן דקא חזי להו ומיאש'];
 const tr = { q: '', open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, own: {}, wrong: '' };
 let view = null, seq = 0, words = null, terms = null, G = null, V = null, io = null, tracked = '', res = null;
@@ -106,7 +106,7 @@ function setOwn(text, t) { const k = ownKey(text); if (t) S.edits[k] = t; else d
 function wordIndex() { return words || (words = trIndex(D.map(e => ({ w: e.w, alt: e.v })))); }
 function termIndex() { if (!terms) { terms = D.filter(e => e.p).concat(CN); terms.ix = trIndex(terms.map(e => ({ w: e.w.replace(/\([^)]*\)/g, ' '), alt: e.v || [] }))); } return terms; }
 function unitHe(u) { return tr.pick[u.k] || u.he || (u.i >= 0 && !u.plain ? trJoin(u.pre, trShort(gloss(D[u.i]))) : ''); }
-const translate = tokens => trWords(tokens, wordIndex(), G, ownIndex()).map(twoWays);
+const translate = tokens => trSage(trWords(tokens, wordIndex(), G, ownIndex()), tokens).map(twoWays);
 const senses = u => u.i < 0 || u.plain ? [] : trSenses(gloss(D[u.i]), nkRow(D[u.i]), u.pre);
 /* 2.0.0: a word that is read in two ways, each with its meaning, is marked with a doubt when nothing around it tells which one it is,
    and all its meanings are offered. CALM: in these the usual meaning is right in 95% of the places of the whole Talmud or more */
@@ -163,25 +163,47 @@ function rashiOf(text, tk, s) {
     return { d, t: m ? m[2] : l, on: on || (s.i0 === 0 && s.i1 >= tk.length - 1) };
   });
 }
+/* the translation of the box for a unit that the commentary left as it is, or '' when it stays so. ks: the words of its part, v: the verses in it */
+function ownOf(u, ks, v) {
+  const w = ks.slice(u.k, u.k + u.len).join(' '); let h = u.d || u.plain || inVerse(v, ks, u.k) || inHebrew(ks, u.k) ? '' : unitHeOf(u);
+  /* what the commentary leaves as it is stays so, but for the endings of Hebrew: "מודעה", "מולחים" */
+  if (h && G.left.has(w) && trNorm(h) !== w.replace(/ינ$/, 'ימ').replace(/א$/, 'ה')) h = '';
+  /* "מין דג", "עיר בבבל" tell what the word is, and are not a translation to read in the sentence: the word itself stays */
+  if (u.i >= 0 && u.len === 1 && /^(?:מין|סוג|שם|עיר|כלי|האות|כינוי) /.test(h.slice(u.pre.length))) h = u.pre ? u.pre + D[u.i][0] : '';
+  return trNorm(h) === trNorm(u.t) ? '' : h;
+}
+/* "כל מקום ש...", "אף על פי ש...": in a sentence the "ש" joins the word after it, or goes when that word has one */
+const openEnd = (h, next) => !/ ש\.\.\.$/.test(h) ? [h, false] : /^\s*ש/.test(next) ? [h.slice(0, -5), false] : [h.slice(0, -3), true];
+const FLOW_THIN = new Set(['אותו', 'אותה', 'אותם', 'כאשר', 'לו', 'לה', 'על', 'את', 'של', 'לא', 'או', 'גם']), SAID_AS = { 'זאת': 'זה', 'זו': 'זה', 'זהו': 'זה', 'לכנ': 'כנ', 'אלו': 'אלה' }, bare = w => { const n = trNorm(w), x = n.length > 3 ? n.replace(/^(?:ו?כש|ו?[שהבלכמ]|ו)(?=..)/, '') : n; return SAID_AS[x] || x; };
+/* the same in the running text of "כל ההקשר": the pieces of t, a part that the commentary left as it is: [{ t, own, g }]. Only words that are Aramaic: a word of the Mishna keeps
+   its ending ("קורעין"), and so does one that is quoted or that the commentary explains right after it. was, next: what stands before the part and after it; a letter that the
+   explanation joins to the word is not said twice ("ש" + "שנינו") */
+function flowOwn(t, v, was, next) {
+  const at = [...t.matchAll(/[א-ת](?:[א-ת"'״׳]*[א-ת])?['׳]?/g)].flatMap(m => trTokens(m[0]).map(x => Object.assign(x, { a: m.index, z: m.index + m[0].length }))), ks = at.map(x => x.n), out = []; let from = 0;
+  /* an Aramaic sentence that the commentary quotes whole and tells after it stays whole: when one of its words is not known, or its translation comes right after it */
+  const us = translate(at), hs = us.map(u => /ינ$/.test(ks[u.k]) && u.len === 1 ? '' : ownOf(u, ks, v)), after = heWords((/^[^{.]{0,90}/.exec(next) || [''])[0]).map(bare), told = h => heWords(h).map(bare).some(w => w.length > 1 && !FLOW_THIN.has(w) && after.some(x => heSame(x, w)));
+  if (!hs.some(Boolean) || us.some((u, k) => !hs[k] && (u.d || trOdd(ks[u.k]) && !u.plain && !u.kept)) || hs.some((h, i) => h && (told(h) || ks[us[i].k].length > 3 && after.some(x => trKin(ks[us[i].k], x))))) return [{ t }];
+  for (const [i, u] of us.entries()) {
+    let h = hs[i]; const a = at[u.k].a, z = at[u.k + u.len - 1].z, rest = t.slice(z) + next; if (!h || a < from || trEnding(u.t, h) || /^["\s.,:;?!]*\(|^["״]/.test(rest) || /["״]$/.test((was + t.slice(0, a)))) continue;
+    if (!a && /(?:^|[^א-ת])[א-ת]{0,2}[ושהבלכמ]$/.test(was) && h[0] === was.slice(-1)) h = h.slice(1);
+    const [he, join] = openEnd(h, rest);
+    if (a > from) out.push({ t: t.slice(from, a) }); out.push({ t: he, own: true, g: u.t }); from = join ? z + /^\s*/.exec(t.slice(z))[0].length : z;
+  }
+  if (from < t.length) out.push({ t: t.slice(from) }); return out;
+}
 /* the literal line: where the commentary did not translate an Aramaic word, the box does (own: true, g: the word of the Gemara). A word that
    only got its Hebrew ending ("אורחים") is no translation, and is not marked (owner, 28.12.2026) */
 function litDone(lit) {
   const out = [];
   for (const x of lit) {
-    if (x.he) { out.push({ t: x.t, he: true }); continue; }
+    if (x.he) { out.push(x.glue ? { t: x.t, he: true, glue: true } : { t: x.t, he: true }); continue; }
     const tk = trTokens(x.t), ks = tk.map(t => t.n);
-    for (const u of translate(tk)) { const w = ks.slice(u.k, u.k + u.len).join(' '); let h = u.d || u.plain || inVerse(x.v, ks, u.k) || inHebrew(ks, u.k) ? '' : unitHeOf(u);
-      /* what the commentary leaves as it is stays so, but for the endings of Hebrew: "מודעה", "מולחים" */
-      if (h && G.left.has(w) && trNorm(h) !== w.replace(/ינ$/, 'ימ').replace(/א$/, 'ה')) h = '';
-      /* "מין דג", "עיר בבבל" tell what the word is, and are not a translation to read in the sentence: the word itself stays */
-      if (u.i >= 0 && u.len === 1 && /^(?:מין|סוג|שם|עיר|כלי|האות|כינוי) /.test(h.slice(u.pre.length))) h = u.pre ? u.pre + D[u.i][0] : '';
-      if (trNorm(h) === trNorm(u.t)) h = '';
-      out.push(!h ? { t: u.t + u.p } : trEnding(u.t, h) ? { t: h + u.p } : { t: h + u.p, own: true, g: u.t }); }
+    for (const u of translate(tk)) { const h = ownOf(u, ks, x.v); out.push(!h ? { t: u.t + u.p } : trEnding(u.t, h) ? { t: h + u.p } : { t: h + u.p, own: true, g: u.t }); }
   }
   /* a letter of the commentary that joins the next word: "ש" + "נתכוונו", "של ה" + "גימ"ל". The box may have told it already ("ש" + "שבא") */
   for (let k = 0; k + 1 < out.length;) {
-    const m = /^(.* )?(ו?(?:כש|שה|[שהבלכמד])|ו)$/.exec(out[k].t); if (!m) { k++; continue; }
-    const n = out[k + 1]; out[k + 1] = Object.assign({}, n, { t: (m[1] || '') + (n.own && n.t[0] === m[2][0] ? '' : m[2]) + n.t }); out.splice(k, 1);
+    const m = out[k].glue ? ['', (/^.* /.exec(out[k].t) || [''])[0], out[k].t.replace(/^.* /, '')] : /^(.* )?(ו?(?:כש|שה|[שהבלכמד])|ו)$/.exec(out[k].t); if (!m) { k++; continue; }
+    const n = out[k + 1]; out[k + 1] = Object.assign({}, n, { t: (m[1] || '') + ((n.own || m[2] === 'ו') && n.t[0] === m[2].slice(-1) ? m[2].slice(0, -1) : m[2]) + n.t }); out.splice(k, 1);
   }
   return out;
 }
@@ -220,7 +242,8 @@ async function growCtx(c, x, lo, hi) {
   x.lo = lo; x.hi = hi;
 }
 function ctxSeg(ch, p, step, hit) {
-  const src = ch.t[p.a % step].split('\n')[p.s], biur = ch.b[p.a % step][p.s], flow = l => l.map(y => y.g ? '<b>' + esc(y.t) + '</b>' : esc(y.t)).join('');
+  const src = ch.t[p.a % step].split('\n')[p.s], biur = ch.b[p.a % step][p.s], told = (y, was, next) => y.he ? esc(y.t) : flowOwn(y.t, y.v, was, next).map(o => o.own ? '<i class="own" role="button" tabindex="0" data-ctxown="' + esc(o.g) + '">' + esc(o.t) + '</i>' : esc(o.t)).join(''),
+    flow = l => l.map((y, i) => y.g ? '<b>' + told(y, i ? l[i - 1].t : '', i + 1 < l.length ? l[i + 1].t : '') + '</b>' : esc(y.t)).join('');
   if (!biur) return hit ? '<mark>' + esc(src) + '</mark>' : esc(src);
   if (!hit) return flow(biurFlow(biurParts(biur)));
   const cut = biurCut(src, biur, hit[2], hit[3]), l = biurFlow(biurParts(biur), cut.a, cut.z), said = y => y.on && /\S/.test(y.t);
@@ -238,8 +261,8 @@ function ctxRoles(x, k) {
 }
 function ctxHtml(x) {
   const a = ctxAt(x.r, x.lo).a, z = ctxAt(x.r, x.hi - 1).a; let page = a;
-  const one = k => { const p = ctxAt(x.r, k).a, head = p !== page ? '<span class="trpage">' + dafName(p) + '</span>' : ''; page = p; return head + '<p' + (k >= x.i0 && k <= x.i1 ? ' class="hit"' : '') + '>' + x.html[k] + '</p>' + ctxRoles(x, k); };
-  return '<div class="trlayer trctx"><span class="label">הדיון כולו, ' + dafName(a) + (z > a ? ' עד ' + dafName(z) : '') + '</span><p class="small muted">הגמרא ברצף ובעברית, מתוך ביאור שטיינזלץ. מה שחיפשת מסומן. מתחת לכל קטע מונחי הסוגיה שבו ותפקידם, ולחיצה על מונח מסבירה אותו.</p>' +
+  const one = k => { const p = ctxAt(x.r, k).a, head = p !== page ? '<span class="trpage">' + dafName(p) + '</span>' : ''; page = p; return head + '<p data-seg="' + k + '"' + (k >= x.i0 && k <= x.i1 ? ' class="hit"' : '') + '>' + x.html[k] + '</p>' + (x.own && x.own.k === k ? ownHtml({ own: true, g: x.own.g }) : '') + ctxRoles(x, k); };
+  return '<div class="trlayer trctx"><span class="label">הדיון כולו, ' + dafName(a) + (z > a ? ' עד ' + dafName(z) : '') + '</span><p class="small muted">הגמרא ברצף ובעברית, מתוך ביאור שטיינזלץ. מה שחיפשת מסומן. מתחת לכל קטע מונחי הסוגיה שבו ותפקידם, ולחיצה על מונח מסבירה אותו.' + (Object.values(x.html).some(h => h.includes('class="own"')) ? ' מילה עם קו מנוקד תורגמה בפשיטא.' : '') + '</p>' +
     (x.lo > 0 ? '<button class="link start" data-ctx-more="up">מה היה לפני כן</button>' : '') +
     x.blocks.map((b, k) => { if (!b.open) return '<button class="trgap" data-gap="' + k + '">עוד ' + (b.to - b.from) + ' קטעים מהדיון</button>'; let h = ''; for (let i = b.from; i < b.to; i++) h += one(i); return h; }).join('') +
     (x.hi < x.r.n ? '<button class="link start" data-ctx-more="down">מה בא אחר כך</button>' : '') + '</div>';
@@ -324,7 +347,7 @@ function panelHtml(u) {
   /* the word is a term that is no entry of the dictionary; for a text that is one word the section of the terms tells it */
   const one = res.us.length > 1 ? termOf(u.t) : null;
   return '<div class="trpanel">' + (res.us.length > 1 ? '<p class="trhead"><b>' + esc(u.t) + '</b>' + (he ? ' ' + esc(he) : '') + '</p>' : '') +
-    (u.own ? '<p class="small muted">התרגום שלך. <button class="link" data-unown>ביטול התיקון</button></p>' : u.d && !tr.pick[u.k] ? '<p class="small trdoubt">' + doubtHtml(u, he) + '</p>' : u.plain || u.kept || u.heb && !he ? '<p class="small muted">נשארת כמו שהיא, כי כאן היא כנראה עברית או שם.</p>' : !he ? '<p class="small muted">לא מצאתי לה תרגום. בדרך כלל זו מילה בעברית או שם.</p>' : '') +
+    (u.own ? '<p class="small muted">התרגום שלך. <button class="link" data-unown>ביטול התיקון</button></p>' : u.d && !tr.pick[u.k] ? '<p class="small trdoubt">' + doubtHtml(u, he) + '</p>' : u.plain && !u.he || u.kept || u.heb && !he ? '<p class="small muted">נשארת כמו שהיא, כי כאן היא כנראה עברית או שם.</p>' : !he ? '<p class="small muted">לא מצאתי לה תרגום. בדרך כלל זו מילה בעברית או שם.</p>' : '') +
     (ms.length > 1 ? '<div class="chips trms" role="group" aria-label="משמעויות">' + ms.map(m => '<button class="chip" data-he="' + esc(m) + '" aria-pressed="' + (m === he) + '">' + esc(m) + '</button>').join('') + '</div>' : '') +
     (u.plain ? '' : toks.map(x => verbHtml(x.t, u.len === 1 ? he : '')).join('')) + es.map(e => entryHtml(e)).join('') + (one && !es.some(e => termOfEntry(e) === one) ? roleHtml(one) : '') + wrongHtml(u.t, he, 'u') + '</div>';
 }
@@ -405,6 +428,8 @@ function bind(box) {
   all('[data-add]', b => { const e = byId(b.dataset.add); if (!e) return; addReview(e); track('translate_review', {}); toast('נוסף. יחכה לך בלימוד של היום'); draw(); });
   const own = b => { const id = b.closest('[data-card]').dataset.card, k = +b.dataset.own; tr.own[id] = tr.own[id] === k ? -1 : k; draw(); const n = view.querySelector('[data-card="' + id + '"] [data-own="' + k + '"]'); if (n) n.focus({ preventScroll: true }); };
   all('[data-own]', own); box.querySelectorAll('[data-own]').forEach(b => { b.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); own(b); } }; });
+  const ctxOwn = b => { const x = tr.ctx[card(b)[1]], k = +b.closest('[data-seg]').dataset.seg, g = b.dataset.ctxown; x.own = x.own && x.own.k === k && x.own.g === g ? null : { k, g }; draw(); };
+  all('[data-ctxown]', ctxOwn); box.querySelectorAll('[data-ctxown]').forEach(b => { b.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ctxOwn(b); } }; });
   all('[data-role]', b => { const x = tr.ctx[card(b)[1]]; x.open = x.open === b.dataset.role ? '' : b.dataset.role; draw(); });
   all('#tr-roles-more', () => { tr.roles = true; draw(); });
   all('#tr-terms-more', () => { tr.terms = true; draw(); });

@@ -28,7 +28,7 @@
   /* the settings that travel between devices. Everything else (the look, text size, the reminder, file backups, hints
      already shown) belongs to the device and is never taken from the cloud */
   const SHARED_SETTINGS = ['order', 'newPerDay', 'smode', 'sc', 'tq', 'cq', 'xw', 'locRecent',
-    'xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen', 'studyDays', 'wdStats'];
+    'xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen', 'studyDays', 'wdStats', 'learned'];
   /* the best scores where a lower number is the better one (moves or seconds) */
   const LOWER_BEST = new Set(['match', 'cmatch']);
 

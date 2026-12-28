@@ -1,11 +1,12 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { askOf, bindFit, fitText, vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
+import { askOf, bindFit, fitText, vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls, turned, turning, bindSeg, lazyWait, openDpModal } from './state.js';
 import { drillOn, openTranslate } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
 import { WKEY, backupNote, shieldNotice, startWordle, streakInfo, streakOf } from './wordle.js';
 import { closeSheet, localDay, openSheet, two } from './settings.js';
+import { ROUND, dayRound, learnedRange, prepWords } from './core.js';
 import { R, bindInstall, goBack, installHtml, nav, render } from './main.js';
 
 /* ---------- learn ---------- */
@@ -22,6 +23,16 @@ function orderedScope() {
   return out;
 }
 function freshList(n) { const out = []; for (const e of orderedScope()) { if (out.length >= n) break; if (!S.prog[pid(e)]) out.push(e); } return out; }
+/* what waits today in the chosen range (the numbers of the home screen and of the end of a round), and how much of it the next round takes */
+function dayWait() {
+  const list = scopeItems(), st = stats(list), due = st.due + extraDue(list).length, fresh = Math.min(Math.max(0, S.settings.newPerDay - newToday()), st.fresh);
+  return { list, st, due, fresh, all: due + fresh, round: Math.min(ROUND, due + fresh) };
+}
+/* the line that tells of what a full round leaves for the next ones; '' when all of it fits */
+function restLine(w) {
+  const n = w.all - w.round; if (!n) return '';
+  return ROUND + (w.due > ROUND ? ' הדחופים' : '') + ' עכשיו, ועוד ' + (n === 1 ? 'אחד' : n) + (n > ROUND ? ' בסבבים הבאים.' : ' בסבב הבא.');
+}
 function drillScope() { return SC.by === 'fav' || SC.by === 'miss'; }
 /* days in a row with the daily crossword solved, counting back from today, or from yesterday while today is still open */
 function dayOf(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
@@ -59,6 +70,7 @@ function openLearnHelp() {
   openSheet('<div class="row between shead"><h2>איך עובד הלימוד?</h2><button class="link" id="lh-close">סגירה</button></div>' +
     (drill ? '<p>' + (SC.by === 'fav' ? 'תרגול של הערכים שסימנת בכוכב.' : 'תרגול של הערכים שטעית בהם. ערך יוצא מהרשימה אחרי שתי תשובות נכונות ברצף.') + ' תשובה נכונה כאן לא משנה את לוח החזרות, וטעות מחזירה את הערך להתחלה.</p>' : '') +
     '<p>תשובה נכונה מרחיקה את החזרה הבאה לפי כמה הערך כבר יציב אצלך בזיכרון, מיום אחד ועד חצי שנה. טעות מחזירה את הערך להתחלה.</p>' +
+    (drill ? '' : '<p>בכל סבב עד ' + ROUND + ' ערכים: קודם מה שהגיע זמנו לחזרה, מהדחוף ביותר, ואחר כך ערכים חדשים. מה שלא נכנס לסבב מחכה לסבב הבא, באותו יום או למחרת.</p>') +
     '<p class="muted">' + (studyMode() === 'mcq' ? 'ערך נחשב ידוע כשהוא יציב אצלך בזיכרון שבועיים ומעלה.' : 'ערך נחשב ידוע רק אחרי שזכרת אותו בעצמך לפחות פעם אחת, בכרטיס שהופכים.') + '</p>' +
     '<button class="btn wide" id="lh-ok">הבנתי</button>');
   $('lh-close').onclick = closeSheet;
@@ -70,37 +82,87 @@ function gem(n) { const h = hebNum(n); return h.length === 1 ? h + '׳' : h.slic
 function holdLabel() { return SC.d0 === SC.d1 ? 'דף ' + gem(SC.d0) : 'דפים ' + gem(SC.d0) + '–' + gem(SC.d1); }
 /* outside a page range (all the tractate, a chapter, a topic...): a compact row to open "הכנה לדף" for any page (1.9) */
 function prepDaf() { const d = S.settings.prepDaf; return Number.isInteger(d) && d >= 2 && d <= 157 ? d : 2; }
+/* which side is prepared: 0 ע"א, 1 ע"ב, 2 the whole page */
+function prepSide() { const s = S.settings.prepSide; return s === 1 || s === 2 ? s : 0; }
+/* another page opens at its ע"א, or whole for whoever prepares whole pages */
+function setPrepDaf(d) { if (d !== S.settings.prepDaf && prepSide() === 1) S.settings.prepSide = 0; S.settings.prepDaf = d; }
+function dafOptions(at) { let o = ''; for (let d = 2; d <= 157; d++) o += '<option value="' + d + '"' + (d === at ? ' selected' : '') + '>דף ' + gem(d) + '</option>'; return o; }
 function holdHtml() {
-  if (SC.by !== 'daf') {
-    let o = ''; for (let d = 2; d <= 157; d++) o += '<option value="' + d + '"' + (d === prepDaf() ? ' selected' : '') + '>דף ' + gem(d) + '</option>';
-    return '<div class="hold prepq"><span class="holdl">הכנה לדף</span><select id="prep-d" aria-label="בחירת דף">' + o + '</select><button class="btn line" id="prep-go">פתיחה</button></div>';
-  }
-  return '<div class="hold"><button class="holdl" id="hold-open">אוחז ב' + esc(holdLabel()) + '</button><button class="btn line" id="hold-plus"' + (SC.d1 >= 157 ? ' disabled' : '') + '>+ דף</button></div>';
+  if (SC.by !== 'daf')
+    return '<div class="hold prepq"><span class="holdl">הכנה לדף</span><select id="prep-d" aria-label="בחירת דף">' + dafOptions(prepDaf()) + '</select><button class="btn line" id="prep-go">פתיחה</button></div>';
+  return '<div class="hold"><button class="holdl" id="hold-open"><span>אוחז ב' + esc(holdLabel()) + '</span><small>הכנה לדף ' + esc(gem(SC.d1)) + ' ‹</small></button><button class="btn line" id="hold-plus"' + (SC.d1 >= 157 ? ' disabled' : '') + '>+ דף</button></div>';
 }
-/* הכנה לדף: the words and concepts that appear for the first time on the last page of the range, to read before the lesson */
-function openPrep(pick) {
-  const free = Number.isInteger(pick), d = free ? pick : SC.d1, ws = D.filter(e => dafNum(e.a) === d).sort((x, y) => x.a - y.a || y.c - x.c), cs = CN.filter(e => dafNum(e.a) === d);
+/* the next page in hand: the one that was in hand is learned now, also where the learned pages were chosen by hand and end just before it */
+function holdNext() {
+  const l = S.settings.learned; if (l && l.d1 === SC.d1 - 1) S.settings.learned = { d0: l.d0, d1: SC.d1 };
+  SC.d1++; saveSc();
+}
+
+/* ---------- page prep ----------
+   The words worth learning before an amud (owner, 28.12.2026): not one that stood more than three times in the pages the learner has
+   learned, not one that is known in the app, and not one that is common in all the Talmud (prep.js). The rules are in core.js
+   (learnedRange, prepWords). A long list is practised in rounds, the most frequent words first */
+const PREP = ['occ', 'prep'];
+let prepData = null;
+function prepInit() {
+  if (prepData) return prepData;
+  const P = window.PREP || { common: [], more: {}, kin: [] }, kin = {}, more = {}, on = {};
+  P.kin.forEach(([a, b]) => { (kin[a] = kin[a] || []).push(b); (kin[b] = kin[b] || []).push(a); });
+  for (const i in P.more) more[i] = Object.fromEntries(P.more[i].split(' ').map(x => x.split(':').map(Number)));
+  const pages = i => { if (on[i]) return on[i]; const e = D[i], l = []; if (!e.occ) l.push(e.a); else for (let a = 0; a < 312; a++) if (e.occ[a >> 3] & (1 << (a & 7))) l.push(a); return on[i] = l; };
+  return prepData = { n: D.length, kin, common: new Set(P.common), pages, times: (i, a) => (more[i] && more[i][a]) || 1, count: i => D[i].c };
+}
+/* what is prepared for a page and a side: the amudim, the pages that count as learned, the words and the concepts */
+function prepOf(d, side) {
+  const a = (d - 2) * 2, asked = side === 2 ? [a, a + 1] : [a + side], range = learnedRange(S.settings.learned, SC, asked);
+  const w = prepWords(Object.assign({ asked, range, known: i => isKnown(D[i]) || !studyOk(D[i]) }, prepInit()));
+  return { asked, range, first: w.first.map(i => D[i]), few: w.few.map(i => D[i]), cs: CN.filter(e => asked.includes(e.a) && !isKnown(e)) };
+}
+/* one round of the practice: what was not begun yet comes first, so the next round goes on from there */
+function prepRound(d, side) {
+  const p = prepOf(d, side), all = p.first.concat(p.few, p.cs), begun = e => !!S.prog[pid(e)];
+  return { list: all.filter(e => !begun(e)).concat(all.filter(begun)).slice(0, ROUND), left: Math.min(ROUND, all.filter(e => !begun(e)).length) };
+}
+function startPrep(d, side) { startSession('prep', prepRound(d, side).list.map(e => ({ e, isNew: !S.prog[pid(e)] }))); if (ST.session) ST.session.prep = [d, side]; }
+/* the learned pages in words. In order: all that comes before the amud */
+function learnedLabel(p) {
+  const [a0, a1] = p.range;
+  if (a1 < a0) return 'עוד אין דפים';
+  if (a0 === 0 && a1 === p.asked[0] - 1) return 'כל מה שלפני ' + (p.asked.length > 1 ? 'הדף' : 'העמוד');
+  const d0 = dafNum(a0), d1 = dafNum(a1);
+  return d0 === d1 ? 'דף ' + gem(d0) : 'דפים ' + gem(d0) + ' עד ' + gem(d1);
+}
+function openPrep(pick, pickSide) {
+  if (lazyWait(PREP, openPrep, [pick, pickSide])) return;
+  const d = Number.isInteger(pick) ? pick : SC.by === 'daf' ? SC.d1 : prepDaf();
+  if (d !== S.settings.prepDaf || (Number.isInteger(pickSide) && pickSide !== prepSide())) { setPrepDaf(d); if (Number.isInteger(pickSide)) S.settings.prepSide = pickSide; save(); }
+  const side = prepSide(), p = prepOf(d, side), ws = p.first.concat(p.few), n = ws.length + p.cs.length;
+  const name = gem(d) + (side === 2 ? '' : side ? ' ע״ב' : ' ע״א'), here = side === 2 ? 'בדף הזה' : 'בעמוד הזה';
   /* a row: the word, then its gloss in a column of its own, and "נדיר" as a small tag at the end of the row (1.10.2) */
   const row = e => '<div><b>' + vw(e) + '</b><span class="pg">' + esc(e.cn ? e.s : gloss(e)) + '</span>' + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</div>';
-  /* the new words of the page: what is not known yet (never studied, or still on the way), the words first, in the order of the page */
-  const fresh = ws.concat(cs).filter(e => studyOk(e) && !isKnown(e));
-  openSheet('<div class="row between shead" id="pr-head"><h2>הכנה לדף ' + esc(gem(d)) + '</h2><button class="link" id="pr-close">סגירה</button></div>' +
-    '<p class="small muted">מה שמופיע לראשונה במסכת בדף ' + esc(gem(d)) + ': ' + ws.length + ' מילים וביטויים' + (cs.length ? ' ו-' + cs.length + ' מושגים' : '') + '.</p>' +
-    (fresh.length ? '<button class="btn wide" id="pr-new">תרגל את המילים החדשות של הדף (' + fresh.length + ')</button>' : '') +
-    (cs.length ? '<h3>מושגים</h3><div class="review prep">' + cs.map(row).join('') + '</div>' : '') +
-    (ws.length ? '<h3>מילים וביטויים</h3><div class="review prep">' + ws.map(row).join('') + '</div>' : '<p>בדף הזה אין מילים חדשות.</p>') +
-    (!fresh.length && (ws.length || cs.length) ? '<p class="small muted">כל מה שמופיע לראשונה בדף הזה כבר ידוע לך.</p>' : '') +
-    ((ws.length || cs.length) ? '<button class="btn ' + (fresh.length ? 'line' : '') + ' wide" id="pr-go">תרגול כל מילות הדף (' + (ws.length + cs.length) + ')</button>' : '') +
-    (free ? (d < 157 ? '<button class="btn line wide" id="pr-next">הכנה לדף הבא (' + esc(gem(d + 1)) + ')</button>' : '')
-      : '<button class="btn line wide" id="pr-scope">שינוי הטווח</button>'));
-  const pg = $('pr-go'); if (pg) pg.onclick = () => { closeSheet(); startSession('prep', cs.concat(ws).map(e => ({ e, isNew: !S.prog[pid(e)] }))); };
-  const pn = $('pr-new'); if (pn) pn.onclick = () => { closeSheet(); track('prep_new', { daf: d, n: fresh.length }); startSession('prep', fresh.map(e => ({ e, isNew: !S.prog[pid(e)] }))); };
+  const list = (h, l) => l.length ? '<h3>' + h + '</h3><div class="review prep">' + l.map(row).join('') + '</div>' : '';
+  const next = side === 0 ? [d, 1] : d < 157 ? [d + 1, side === 2 ? 2 : 0] : null, inOrder = p.range[0] === 0 && p.range[1] === p.asked[0] - 1;
+  openSheet('<div class="row between shead" id="pr-head"><h2>הכנה לדף ' + esc(name) + '</h2><button class="link" id="pr-close">סגירה</button></div>' +
+    '<div class="prpick"><select id="pr-d" aria-label="בחירת דף">' + dafOptions(d) + '</select><div class="seg" id="pr-side">' +
+      ['ע״א', 'ע״ב', 'כל הדף'].map((t, i) => '<button data-v="' + i + '" aria-pressed="' + (side === i) + '">' + t + '</button>').join('') + '</div></div>' +
+    '<p class="small prlearned" id="pr-learned">כבר למדת: <b>' + esc(learnedLabel(p)) + '</b> <button class="link" id="pr-range">שינוי</button>' + (inOrder ? '' : ' <button class="link" id="pr-seq">לפי הסדר</button>') + '</p>' +
+    (n ? '<button class="btn wide" id="pr-go">' + (n > ROUND ? 'תרגול ' + ROUND + ' הראשונות (מתוך ' + n + ')' : 'תרגול (' + n + ')') + '</button>' : '') +
+    list('עוד לא הופיעו במה שלמדת', p.first) + list('הופיעו עד שלוש פעמים במה שלמדת', p.few) + list('מושגים', p.cs) +
+    (ws.length ? '' : '<p id="pr-none">אין ' + here + ' מילים שכדאי להכין מראש.</p>') +
+    '<p class="small muted" id="pr-why">לא נכללות כאן מילים שכיחות בכל הש״ס, מילים שכבר ידועות לך ומילים שהופיעו יותר משלוש פעמים במה שלמדת.</p>' +
+    (next ? '<button class="btn line wide" id="pr-next">הכנה ל' + (side === 0 ? 'ע״ב' : 'דף ' + esc(gem(next[0])) + (side === 2 ? '' : ' ע״א')) + '</button>' : ''));
+  const go = (x, y) => { openPrep(x, y); const sl = ST.view.querySelector('#prep-d'); if (sl) sl.value = String(x); };
+  const again = l => { S.settings.learned = l; save(); track('prep_learned', { seq: l.seq ? 1 : 0 }); openPrep(d, side); };
   $('pr-close').onclick = closeSheet;
-  const ps = $('pr-scope'); if (ps) ps.onclick = () => { closeSheet(); openScope(renderLearn); };
-  const nx = $('pr-next'); if (nx) nx.onclick = () => { S.settings.prepDaf = d + 1; save(); const sl = ST.view.querySelector('#prep-d'); if (sl) sl.value = String(d + 1); openPrep(d + 1); };
+  $('pr-d').onchange = ev => go(+ev.target.value, side === 2 ? 2 : 0);
+  bindSeg('pr-side', v => go(d, +v));
+  $('pr-range').onclick = () => { const a1 = Math.max(p.range[1], p.range[0]); openDpModal({ d0: dafNum(p.range[0]), d1: dafNum(a1) }, 2, 157, (d0, d1) => again({ d0, d1 })); };
+  const sq = $('pr-seq'); if (sq) sq.onclick = () => again({ seq: 1 });
+  const pg = $('pr-go'); if (pg) pg.onclick = () => { closeSheet(); track('prep_start', { daf: d, side, n }); startPrep(d, side); };
+  const nx = $('pr-next'); if (nx) nx.onclick = () => go(next[0], next[1]);
 }
 /* the folded intro at the end of the home screen (1.18.5); keep it the same as the one in index.html (t53 checks) */
-const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,483 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. אפשר להתכונן לדף מסוים לפני השיעור או החברותא, ולתרגל בחידון מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
+const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,492 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. לפני השיעור או החברותא אפשר להתכונן לעמוד: רק המילים שעוד לא פגשתם בדפים שלמדתם, בלי המילים השכיחות. יש גם תרגום מארמית לעברית לכל מילה, ביטוי או משפט, וחידון על מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
 /* the translation box on the home screen (owner, 22.12.2026). Only a text that is sent opens the box in the dictionary tab, and with
    it the download of the Talmud: the home screen by itself loads nothing of it */
 const HOME_TR = '<form class="hometr" id="home-tr"><label for="htr-q">תרגום מארמית לעברית</label><div class="hometr-row"><textarea id="htr-q" rows="1" maxlength="1500" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false" enterkeyhint="search"></textarea><button class="btn" type="submit">תרגום</button></div></form>';
@@ -111,21 +173,22 @@ function bindHomeTr() {
   q.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } };
 }
 function renderLearn() {
-  const list = scopeItems(), st = stats(list), extra = drillScope() ? 0 : extraDue(list).length, room = Math.max(0, S.settings.newPerDay - newToday());
+  const w = dayWait(), list = w.list, st = w.st, drill = drillScope(), fresh = w.fresh, due = drill ? st.due : w.due;
   const seg = [['var(--soft)', st.fresh], ['var(--gold)', st.boxes[0] + st.boxes[1]], ['var(--brand)', st.boxes[2] + st.boxes[3]], ['var(--good)', st.boxes[4] + st.boxes[5] + st.boxes[6]]];
-  const drill = drillScope(), fresh = Math.min(room, st.fresh), todo = drill ? Math.min(list.length, 40) : st.due + extra + fresh;
+  const todo = drill ? Math.min(list.length, 40) : w.round, rest = drill ? '' : restLine(w);
   const fem = SC.kind === 'words';
   /* unified hero card (study + scope chip + help ?), then daily challenges, single-row page prep, and compact progress card */
   ST.view.innerHTML = '<div class="today">' +
-    '<div class="today-head"><h3>הלימוד של היום</h3><div class="today-act">' +
-      '<button class="scchip" id="sc-open" aria-label="מה מתרגלים"><span>' + esc(scopeChipLabel()) + '</span><i>▾</i></button>' +
+    '<div class="today-head"><h2>הלימוד של היום</h2><div class="today-act">' +
+      '<button class="scchip" id="sc-open" aria-label="מה מתרגלים: ' + esc(scopeChipLabel()) + '"><span>' + esc(scopeChipLabel()) + '</span><i>▾</i></button>' +
       '<button class="lhelp" id="learn-help" aria-label="איך עובד הלימוד?">?</button>' +
     '</div></div>' +
     '<div class="tlist">' +
-      '<div><b>' + (st.due + extra) + '</b><span>לחזרה היום</span></div>' +
+      '<div><b>' + due + '</b><span>לחזרה היום</span></div>' +
       '<div><b>' + fresh + '</b><span>' + (fem ? 'חדשות להיום' : 'חדשים להיום') + '</span></div>' +
     '</div>' +
-    '<button class="btn wide" id="go"' + (list.length ? '' : ' disabled') + '>' + (!list.length ? 'אין ערכים בבחירה הזו' : drill ? 'תרגול הרשימה (' + todo + ')' : todo ? 'התחלת הלימוד של היום (' + todo + ')' : 'להמשיך ללמוד') + '</button></div>' +
+    '<button class="btn wide" id="go"' + (list.length ? '' : ' disabled') + '>' + (!list.length ? 'אין ערכים בבחירה הזו' : drill ? 'תרגול הרשימה (' + todo + ')' : todo ? 'התחלת הלימוד של היום (' + todo + ')' : 'להמשיך ללמוד') + '</button>' +
+    (rest ? '<p class="small muted" id="go-rest">' + rest + '</p>' : '') + '</div>' +
     HOME_TR + '<div id="lh-slot"></div>' +
     (list.length ? '<button class="pgcard" id="pg-open"><span class="pgcard-top"><b>ההתקדמות שלי</b><span>' + st.learned.toLocaleString('en-US') + ' מתוך ' + st.total.toLocaleString('en-US') + ' ידועים ‹</span></span>' +
     '<span class="bar">' + seg.map(s => s[1] ? '<i style="background:' + s[0] + ';width:' + (s[1] / st.total * 100) + '%"></i>' : '').join('') + '</span></button>' : '');
@@ -133,10 +196,10 @@ function renderLearn() {
   /* on the first day there is nothing in the archive yet */
   if ($('h-arch')) $('h-arch').onclick = openArchive;
   const hs = $('h-share'); if (hs) hs.onclick = () => { const day = localDay(), d = S.settings.xwDaily, tb = xwDailyBoard(day); if (d && d.day === day && tb) shareImageCard(xwCardData(tb, d.secs, d.hints || 0, xwStreak(), false)); };
-  const hp = $('hold-plus'); if (hp) hp.onclick = () => { if (SC.d1 < 157) { SC.d1++; saveSc(); render(false); toast('אוחז עד דף ' + hebNum(SC.d1)); } };
+  const hp = $('hold-plus'); if (hp) hp.onclick = () => { if (SC.d1 < 157) { holdNext(); render(false); toast('אוחז עד דף ' + hebNum(SC.d1)); } };
   const ho = $('hold-open'); if (ho) ho.onclick = () => openPrep();
-  const pd = $('prep-d'); if (pd) pd.onchange = () => { S.settings.prepDaf = +pd.value; save(); };
-  const pgo = $('prep-go'); if (pgo) pgo.onclick = () => { const d = pd ? +pd.value : prepDaf(); S.settings.prepDaf = d; save(); track('prep_open', { daf: d, scope: SC.by }); openPrep(d); };
+  const pd = $('prep-d'); if (pd) pd.onchange = () => { setPrepDaf(+pd.value); save(); };
+  const pgo = $('prep-go'); if (pgo) pgo.onclick = () => { const d = pd ? +pd.value : prepDaf(); track('prep_open', { daf: d, scope: SC.by }); openPrep(d); };
   shieldNotice(); backupNote();
   ST.view.insertAdjacentHTML('beforeend', installHtml()); bindInstall();
   /* a real link to about.html in the rendered home screen, for new and returning users and for search engines */
@@ -158,8 +221,9 @@ function buildQueue(kind) {
     return shuffle(seen.slice(0, 20)).map(e => ({ e, isNew: false }));
   }
   if (drillScope()) return shuffle(list).slice(0, 40).map(e => ({ e, isNew: false }));
-  const room = Math.max(0, S.settings.newPerDay - newToday());
-  return shuffle(list.filter(isDue).concat(extraDue(list))).map(e => ({ e, isNew: false })).concat(freshList(room).map(e => ({ e, isNew: true })));
+  /* shuffled first, so that entries as urgent as each other come in another order each time */
+  const room = Math.max(0, S.settings.newPerDay - newToday()), r = dayRound(shuffle(list.filter(isDue).concat(extraDue(list))), freshList(room), e => S.prog[pid(e)], today(), window.FSRS || null);
+  return r.due.map(e => ({ e, isNew: false })).concat(r.fresh.map(e => ({ e, isNew: true })));
 }
 function startSession(kind, list) {
   const q = groupQueue(list || buildQueue(kind));
@@ -203,9 +267,21 @@ function groupQueue(q) {
   const rank = { flip: 0, mcq: 1, intro: 2 };
   return q.map((x, i) => [rank[planMode(x)], i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(a => a[2]);
 }
+/* where the round stands, by entries: a new word comes back after two cards to be asked, and that card is not one more of the round */
+function roundPos(s) {
+  const at = new Set(), all = new Set(); s.queue.forEach((x, i) => { all.add(x.e); if (i <= s.pos) at.add(x.e); });
+  return at.size + ' מתוך ' + all.size;
+}
+/* what a swipe does on this card (2.0.6): a new entry is taken to study to either side, a question with four answers takes only the
+   upward swipe, and one already answered takes none */
+function swTip(type, stage, cn) {
+  const t = type === 'flip' ? 'החלקה ימינה: זוכר. שמאלה: לחזרה. למעלה: כבר מכיר' : type === 'intro' ? 'החלקה לצד: ללמוד ' + (cn ? 'אותו' : 'אותה') + '. למעלה: כבר מכיר'
+    : stage === 'shown' ? '' : 'החלקה למעלה: כבר מכיר';
+  return t ? '<p class="small muted center swtip">' + t + '</p>' : '';
+}
 function wordCls(t) { return 'word' + (t.length > 14 ? ' md' : ''); }
 function renderSession() {
-  const s = ST.session;
+  const s = ST.session; turned();
   if (s.review) return renderSessionReview();
   const item = s.queue[s.pos];
   if (!item) {
@@ -237,11 +313,11 @@ function renderSession() {
       '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>';
   } else {
     const shown = s.stage === 'shown';
-    inner = promptHtml(s.q, true) + optionsHtml(s.q, shown, s.picked) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
+    inner = promptHtml(s.q, true) + optionsHtml(s.q, shown, s.picked, true) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
   }
-  ST.view.innerHTML = '<div class="row between"><span class="small muted">' + (s.pos + 1) + ' מתוך ' + s.queue.length + (p ? ' · שלב ' + p.b + ' מתוך 6' : '') + '</span><button class="link" id="quit">סיום</button></div>' +
+  ST.view.innerHTML = '<div class="row between"><span class="small muted">' + roundPos(s) + (p ? ' · שלב ' + p.b + ' מתוך 6' : '') + '</span><button class="link" id="quit">סיום</button></div>' +
     '<div class="progress"><i style="width:' + Math.round(s.pos / s.queue.length * 100) + '%"></i></div><section class="card" id="lcard">' + inner + '<i class="swhint"></i></section>' +
-    '<p class="small muted center swtip">החלקה ימינה: זוכר. שמאלה: לחזרה. למעלה: כבר מכיר</p>';
+    swTip(m.type, s.stage, cn);
   $('quit').onclick = () => nav('learn', 'done', true);
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
   on('known', () => { markKnown(e); if (item.isNew) topUpNew(); advance(); });
@@ -260,20 +336,20 @@ function renderSession() {
   };
   /* answered: the card lets go of touch altogether, and the screen scrolls so "הבא" is in sight above the tab bar (1.10.2) */
   if (m.type === 'mcq' && s.stage === 'shown') { $('lcard').classList.add('free'); keepNext(); return; }
-  cardSwipe($('lcard'), acts);
+  cardSwipe($('lcard'), acts, m.type === 'intro' ? { yes: 'ללמוד', no: 'ללמוד' } : null);
 }
 /* an answered card: "הבא" scrolled into sight (again once the context sentence arrives and makes the card taller) */
 function keepNext() { const nx = document.querySelector('#lcard.free #next'); if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: 'nearest' }); }
-function cardSwipe(card, acts) {
+function cardSwipe(card, acts, label) {
   if (!card) return;
-  const hint = card.querySelector('.swhint'), LABEL = { yes: 'זוכר', no: 'לחזרה', known: 'כבר מכיר ✓' };
+  const hint = card.querySelector('.swhint'), LABEL = Object.assign({ yes: 'זוכר', no: 'לחזרה', known: 'כבר מכיר ✓' }, label);
   /* the card takes horizontal moves only (touch-action: pan-y), so the screen always scrolls up and down under the thumb.
      A move that scrolled the screen is a scroll, never "כבר מכיר" (1.10.2) */
   const pane = card.closest('.panel') || document.scrollingElement;
-  let x0 = 0, y0 = 0, dx = 0, dy = 0, on = false, kind = null, st0 = 0;
+  let x0 = 0, y0 = 0, dx = 0, dy = 0, on = false, kind = null, st0 = 0, gone = false;   /* gone: the card was answered and is on its way out */
   const scrolled = () => Math.abs(pane.scrollTop - st0) > 2;
   const which = () => scrolled() ? null : (-dy > 70 && -dy > Math.abs(dx)) ? 'known' : dx > 80 ? 'yes' : dx < -80 ? 'no' : null;
-  card.addEventListener('touchstart', ev => { if (ev.touches.length !== 1 || ev.target.closest('button,a,input')) return; const t = ev.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = dy = 0; st0 = pane.scrollTop; on = true; card.classList.add('drag'); }, { passive: true });
+  card.addEventListener('touchstart', ev => { if (gone || turning() || ev.touches.length !== 1 || ev.target.closest('button,a,input')) return; const t = ev.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = dy = 0; st0 = pane.scrollTop; on = true; card.classList.add('drag'); }, { passive: true });
   card.addEventListener('touchmove', ev => {
     if (!on) return; const t = ev.touches[0]; dx = t.clientX - x0; dy = t.clientY - y0;
     if (scrolled()) { dx = dy = 0; }
@@ -285,15 +361,16 @@ function cardSwipe(card, acts) {
   const end = () => {
     if (!on) return; on = false; card.classList.remove('drag');
     const k = which(), fn = k && acts[k];
-    if (fn) { card.classList.add('fly'); card.style.transform = k === 'known' ? 'translateY(-120%)' : 'translateX(' + (k === 'yes' ? 120 : -120) + '%)'; card.style.opacity = 0; setTimeout(fn, 170); }
+    if (fn) { gone = true; turned(); card.classList.add('fly'); card.style.transform = k === 'known' ? 'translateY(-120%)' : 'translateX(' + (k === 'yes' ? 120 : -120) + '%)'; card.style.opacity = 0; setTimeout(fn, 170); }
     else { card.classList.add('fly'); card.style.transform = ''; hint.style.opacity = 0; setTimeout(() => card.classList.remove('fly'), 200); }
   };
   card.addEventListener('touchend', end); card.addEventListener('touchcancel', end);
 }
-/* a new entry marked "כבר מכיר" in a round of the day: the next new entry of the order joins the end of the round */
+/* a new entry marked "כבר מכיר" in a round of the day: the next new entry of the order joins the end of the round, up to a full round */
 function topUpNew() {
   const s = ST.session; if (!s || s.kind === 'free' || s.kind === 'prep' || drillScope()) return;
-  const inQ = new Set(s.queue.map(x => x.e)), next = orderedScope().find(e => !S.prog[pid(e)] && !inQ.has(e));
+  const inQ = new Set(s.queue.map(x => x.e)); if (s.kind === 'due' && inQ.size >= ROUND) return;   /* a full round: it waits for the next one */
+  const next = orderedScope().find(e => !S.prog[pid(e)] && !inQ.has(e));
   if (next) s.queue.push({ e: next, isNew: true });
 }
 function apply(item, ok) {
@@ -305,12 +382,13 @@ function apply(item, ok) {
 /* the end of a round: what was marked as not known comes back once, as a question with four answers.
    This round is for practice only; the review schedule already counted the miss */
 function renderSessionReview() {
+  turned();
   const s = ST.session, r = s.review, q = r.qs[r.pos];
   if (!q) { nav('learn', 'done', true); return; }
   const shown = r.stage === 'shown';
   ST.view.innerHTML = '<div class="row between"><span class="small muted">חזרה על מה שלא ידעת: ' + (r.pos + 1) + ' מתוך ' + r.qs.length + '</span><button class="link" id="quit">סיום</button></div>' +
     '<div class="progress"><i style="width:' + Math.round(r.pos / r.qs.length * 100) + '%"></i></div>' +
-    '<section class="card">' + promptHtml(q, true) + optionsHtml(q, shown, r.picked) +
+    '<section class="card">' + promptHtml(q, true) + optionsHtml(q, shown, r.picked, true) +
     (shown ? afterHtml(q.e) + '<button class="btn wide" id="next">' + (r.pos + 1 < r.qs.length ? 'הבא' : 'לסיכום') + '</button>' : '') + '</section>';
   $('quit').onclick = () => nav('learn', 'done', true);
   ST.view.querySelectorAll('.opt').forEach(b => { b.onclick = () => {
@@ -324,12 +402,17 @@ function requeue(item, gap) { const s = ST.session; if (s.queue.length > 400) re
 function advance() { const s = ST.session; s.pos++; s.mode = null; s.q = null; s.stage = 'ask'; s.picked = null; renderSession(); }
 function renderSessionDone() {
   const s = ST.session, n = s.missed.length, r = s.review;
+  /* the round of the day: what still waits today, and the button that goes on to it */
+  const w = s.kind === 'due' && !drillScope() ? dayWait() : null, more = w && w.all;
+  const pr = s.prep ? prepRound(...s.prep).left : 0;   /* page prep: words that were not begun yet */
   if (!s.tracked) { s.tracked = true; track('study_complete', { kind: s.kind, right: s.right, wrong: s.wrong, finished: !s.queue[s.pos] }); }
   ST.view.innerHTML = '<div class="result"><div class="big">' + s.right + '</div><p>תשובות נכונות, ' + s.wrong + ' טעויות</p>' +
     (r && r.pos ? '<p class="small">בחזרה בסוף הסבב: ' + r.right + ' נכונות מתוך ' + Math.min(r.pos, r.qs.length) + '.</p>' : '') +
-    (n ? '<p class="muted small">ערכים שטעית בהם יחזרו מחר, ונכנסו לרשימת הטעויות החוזרות.</p>' : '') +
-    doneButtons('עוד סיבוב', n) + '<button class="link" id="home">חזרה למסך הלימוד</button></div>';
-  $('again').onclick = () => { if (s.list) { startSession(s.kind, s.list.map(e => ({ e, isNew: !S.prog[pid(e)] }))); return; } const k = s.kind === 'due' ? undefined : s.kind; startSession(k); };
+    (n ? '<p class="muted small">ערכים שטעית בהם יחזרו בסבבים הבאים, ונכנסו לרשימת הטעויות החוזרות.</p>' : '') +
+    (more ? '<p id="done-rest">' + (w.due && w.fresh ? 'נשארו להיום ' + w.all + ': ' + w.due + ' לחזרה ו־' + w.fresh + ' חדשים' :
+      w.all === 1 ? 'נשאר להיום עוד ערך אחד' : 'נשארו להיום עוד ' + w.all + ' ערכים') + '.</p>' : '') +
+    doneButtons(pr ? 'להמשך ההכנה (' + pr + ')' : more ? 'לסבב הבא (' + w.round + ')' : 'עוד סיבוב', n) + '<button class="link" id="home">חזרה למסך הלימוד</button></div>';
+  $('again').onclick = () => { if (pr) { startPrep(...s.prep); return; } if (s.list) { startSession(s.kind, s.list.map(e => ({ e, isNew: !S.prog[pid(e)] }))); return; } const k = s.kind === 'due' ? undefined : s.kind; startSession(k); };
   const mb = $('mist'); if (mb) mb.onclick = () => nav('learn', 'review');
   $('home').onclick = () => { ST.session = null; goBack(); };
 }
@@ -351,7 +434,7 @@ function reviewHtml(ms) {
     '<br><span class="src">' + esc(m.e.cn ? cSource(m.e) : countLine(m.e) + ' · לראשונה ב' + dafName(m.e.a)) + '</span></div>').join('') + '</div>';
 }
 
-/* ---------- "ההתקדמות שלי" (1.13): what is known of the 1,022 entries of the chosen store, the streaks and the bests, and a
+/* ---------- "ההתקדמות שלי" (1.13): what is known of the entries of the chosen store (CORE_N), the streaks and the bests, and a
    bar for each of the 24 chapters; a chapter opens its words, with a round of them. Everything is read from the state that
    is already kept (S.prog, S.settings, S.best); nothing new is stored but the list of study days ---------- */
 function coreOf(list) {

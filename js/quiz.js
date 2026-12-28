@@ -1,6 +1,6 @@
 /* פשיטא: the quiz tab: the quiz on words and concepts, and the content quiz on the course of the sugyot */
 import './dict.js';   /* first: keeps the modules running in order */
-import { $, CN, D, sfLink, sfPage, pickBtn, pickPereks, pickSheet, pkText, PEREKS, S, SC, ST, afterHtml, bindScope, bindSeg, dafName, dafNum, dpRangeBind, dpRangeHtml, esc, isDue, lazyHas, makeCQuestion, makeQuestion, need, noteAnswer, optionsHtml, ordPk, pid, pkOf, promptHtml, qCard, sample, save, saveSc, scopeHtml, scopeItems, shuffle, toast, track } from './state.js';
+import { $, CN, D, sfLink, sfPage, pickBtn, pickPereks, pickSheet, pkText, PEREKS, S, SC, ST, afterHtml, bindScope, bindSeg, dafName, dafNum, dpRangeBind, dpRangeHtml, esc, isDue, lazyHas, makeCQuestion, makeQuestion, need, noteAnswer, optionsHtml, ordPk, pid, pkOf, promptHtml, qCard, sample, save, saveSc, scopeHtml, scopeItems, shuffle, toast, track, turned } from './state.js';
 import { doneButtons, reviewHtml } from './learn.js';
 import { pickFresh, pushRecent, quizTally } from './core.js';
 import { drillOn } from './dict.js';
@@ -90,7 +90,7 @@ function renderQuiz() {
     noteAnswer(q.e, ok); save(); renderQuiz();
     if (!ok && q.e.cn) { const ex = ST.view.querySelector('.explain'); if (ex && ex.scrollIntoView) ex.scrollIntoView({ block: 'nearest' }); }
   }; });
-  const nx = $('next'); if (nx) nx.onclick = () => { z.pos++; z.stage = 'ask'; z.picked = null; renderQuiz(); ST.view.scrollTop = 0; };
+  const nx = $('next'); if (nx) nx.onclick = () => { turned(); z.pos++; z.stage = 'ask'; z.picked = null; renderQuiz(); ST.view.scrollTop = 0; };
 }
 function finishQuiz() {
   const z = ST.quiz; z.answered = z.pos + (z.stage === 'shown' ? 1 : 0);
@@ -235,7 +235,7 @@ function renderTQ() {
     renderTQ();
     const ex = ST.view.querySelector('.explain'); if (ex && ex.scrollIntoView) ex.scrollIntoView({ block: 'nearest' });
   }; });
-  const nx = $('next'); if (nx) nx.onclick = () => { z.pos++; z.stage = 'ask'; z.picked = null; renderQuiz(); ST.view.scrollTop = 0; };
+  const nx = $('next'); if (nx) nx.onclick = () => { turned(); z.pos++; z.stage = 'ask'; z.picked = null; renderQuiz(); ST.view.scrollTop = 0; };
 }
 
 /* on a computer: 1 to 4 choose an answer, Enter or Space go on to the next question */

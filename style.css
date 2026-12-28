@@ -43,7 +43,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--f-ui);line-height:1
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[role=button]:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* a sheet or a window takes the focus when it opens, so that the keyboard goes on from it; it is no control and shows no ring */
+.sheet>div:focus,.dpm-panel:focus{outline:none}
 
 #app{height:100%;height:100dvh;display:flex;flex-direction:column;max-width:600px;margin:0 auto;
   padding-top:env(safe-area-inset-top,0px)}
@@ -569,9 +571,9 @@ h2,h3{font-family:var(--f-ui);font-weight:700}
 /* today's study: unified hero card (header with scope chip + ? button, compact ring + 2 metrics, CTA) */
 .today{display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px;box-shadow:0 4px 16px -12px rgba(42,27,16,.28)}
 .today-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.today-head h3{margin:0;font-size:1.06rem;white-space:nowrap}
+.today-head h2{margin:0;font-family:inherit;font-size:1.06rem;white-space:nowrap}
 .today-act{display:flex;align-items:center;gap:6px;min-width:0}
-.scchip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--ink);font-size:.8rem;font-weight:700}
+.scchip{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--ink);font-size:.8rem;font-weight:700}
 .scchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scchip i{font-style:normal;font-size:.78rem;color:var(--muted);flex:none}
 .lhelp{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:.85rem;font-weight:700;display:inline-grid;place-items:center;padding:0}
@@ -579,6 +581,7 @@ h2,h3{font-family:var(--f-ui);font-weight:700}
 .today .tlist div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
 .today .tlist b{font-family:var(--f-word);font-size:1.55rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink)}
 .today .tlist span{font-size:.82rem;font-weight:600;color:var(--muted)}
+.today #go-rest{margin:0;text-align:center}
 /* compact progress card on home */
 /* the translation box on the home screen */
 .hometr{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 16px 14px}
@@ -843,7 +846,7 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .trsrc{font-family:var(--f-word);font-size:1.1rem;color:var(--muted)}
 .trline{font-size:1.2rem;line-height:1.6;font-weight:600}
 .trline i{font-style:normal;font-weight:400;color:var(--muted)}
-.trline i.own{cursor:pointer;border-radius:4px;font-weight:inherit;color:inherit;text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
+.trline i.own,.trctx i.own{cursor:pointer;border-radius:4px;font-weight:inherit;color:inherit;text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
 .trsws,.trms{display:flex;flex-wrap:wrap;gap:8px}
 .trms .chip{white-space:normal}
 .trlayer{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}
@@ -896,3 +899,30 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .ctxroles button b{color:var(--ink);font-family:var(--f-word);font-weight:600}
 .ctxroles button[aria-expanded=true]{border-color:var(--brand);color:var(--ink)}
 .ctxroles p{flex-basis:100%;margin:0;color:var(--ink);font-size:.95rem;line-height:1.6}
+/* the answers of a full crossword with mistakes, folded until asked for (2.0.6) */
+.xwsol summary{cursor:pointer;color:var(--brand);font-weight:700;padding:10px 4px;min-height:44px;box-sizing:border-box;text-align:center;list-style-position:inside}
+/* page prep by amud (28.12.2026) */
+.hold .holdl>span{display:block;overflow:hidden;text-overflow:ellipsis}
+.hold .holdl small{font-size:.8rem;font-weight:600;color:var(--brand)}
+.prpick{display:flex;gap:10px;align-items:stretch}
+.prpick select{flex:0 1 auto;min-width:0;width:auto;min-height:48px;padding:4px 10px;border-radius:10px;font-weight:700}
+.prpick .seg{flex:1;min-width:0}
+.prpick .seg button{padding:9px 2px}
+.prlearned b{font-weight:700}
+.prlearned .link{min-height:32px;padding:4px 6px}
+/* small round buttons and links: the finger has 44 pixels, the eye sees the same button */
+.lhelp,.xhelp,.hlink,.scchip{position:relative}
+.lhelp::after,.xhelp::after,.hlink::after,.scchip::after{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:max(100%,44px);height:44px}
+/* a narrow phone, or large letters on it: the head of the study card takes two lines rather than leaving the card */
+@media (max-width:360px){.today-head{flex-wrap:wrap}.today-act{max-width:100%}}
+/* a phone on its side (sideways, state.js): the board beside its keyboard, with no head and no tab bar */
+.xgwrap{display:contents}
+@media (orientation:landscape) and (max-height:500px){
+  body.kbmode .top,body.kbmode .tabs{display:none}
+  body.kbmode #app{max-width:960px;padding-inline:env(safe-area-inset-right,0px) env(safe-area-inset-left,0px)}
+  body.kbmode .panel.tight{overflow-y:auto}
+  .panel.tight .xw,.panel.tight .wd{position:relative;min-height:100%;height:auto;justify-content:center;padding-inline-start:52%;box-sizing:border-box}
+  .panel.tight .xw .xlow,.panel.tight .wd .xlow{margin:0;width:100%;padding:0}
+  .panel.tight .xgwrap{display:flex;flex-direction:column;align-items:center;position:absolute;inset-block:0;inset-inline-start:0;width:50%;overflow-y:auto;overscroll-behavior:contain}
+  .panel.tight .wd .wgrid{position:absolute;inset-block:0;inset-inline-start:0;width:50%;margin:0;align-items:center;justify-content:center}
+}

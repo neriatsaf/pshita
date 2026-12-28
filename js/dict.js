@@ -1,6 +1,6 @@
 /* פשיטא: the dictionary tab: search, entries, favourites, own definitions */
 import './learn.js';   /* first: keeps the modules running in order */
-import { norm, stripPrefix } from './rules.js';
+import { norm, searchConcepts, searchWords } from './rules.js';
 import { vw, nkHtml, $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
 import { TERMS, termKey, termOf } from './terms.js';
 import { makeQ } from './quiz.js';
@@ -16,35 +16,10 @@ function drillOn(list, replace) {
 const DICT_STEP = 80;
 const dict = { q: '', sort: 'freq', filter: 'all', from: 0, open: null, limit: DICT_STEP, editing: false, more: false };
 /* one search box serves both stores: results from the tab on screen come first, and results from the other store follow under their own heading */
-function wordSearch(list, q) {
-  const qs = stripPrefix(q), scored = [];
-  for (const e of list) {
-    let sc = -1;
-    if (e.nw === q || e.sw === qs || e.nw === qs || e.alt.some(v => v[0] === q || v[1] === qs || v[0] === qs)) sc = 0;
-    else if (e.nw.startsWith(q) || e.sw.startsWith(qs) || (e.p && e.sw.split(' ').some(x => x.startsWith(qs))) || e.alt.some(v => v[0].startsWith(q) || v[1].startsWith(qs))) sc = 1;
-    else if (e.nw.includes(q) || (qs.length >= 2 && (e.sw.includes(qs) || e.nw.includes(qs)))) sc = 2;
-    else if (q.length >= 2 && normGloss(e).includes(q)) sc = 3;
-    if (sc >= 0) scored.push([sc, e]);
-  }
-  scored.sort((x, y) => x[0] - y[0]);
-  return scored.map(x => x[1]);
-}
+/* the order of the results is in rules.js (searchWords, searchConcepts) */
+const wordSearch = (list, q) => searchWords(list, q, normGloss), conceptSearch = (list, q) => searchConcepts(list, q, c => norm(gloss(c)));
 /* the normalized gloss is kept with the entry and made again only when the gloss changes, so a search over thousands of entries stays quick */
 function normGloss(e) { const g = gloss(e); if (e._g !== g) { e._g = g; e._ng = norm(g); } return e._ng; }
-function conceptSearch(list, q) {
-  const qs = stripPrefix(q), scored = [];
-  for (const c of list) {
-    let sc = -1;
-    if (c.nw === q || c.nw === qs) sc = 0;
-    else if (c.nw.startsWith(q) || c.nw.startsWith(qs)) sc = 1;
-    else if (c.nw.split(' ').some(x => x.startsWith(q) || (qs.length >= 2 && x.startsWith(qs)))) sc = 2;
-    else if (c.nw.includes(q) || (qs.length >= 2 && c.nw.includes(qs))) sc = 3;
-    else if (q.length >= 2 && (c.ns.includes(q) || norm(gloss(c)).includes(q))) sc = 4;
-    if (sc >= 0) scored.push([sc, c]);
-  }
-  scored.sort((x, y) => x[0] - y[0]);
-  return scored.map(x => x[1]);
-}
 function dictRows() {
   const q = norm(dict.q);
   let list = dict.sort === 'daf' ? BYDAF : D;
@@ -96,7 +71,7 @@ function cRows() {
 function wordItem(e) {
   const open = dict.open === e.w;
   return '<div class="item' + (open ? ' open' : '') + '" data-w="' + esc(e.w) + '"><span class="w">' + vw(e) + dotColor(e) + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</span>' +
-    '<span class="n"><b>' + (e.x ? '~' : '') + e.c + ' <small>הופעות</small></b>דף ' + dafShort(e.a) + '</span>' + starHtml(e) +
+    '<span class="n"><b>' + (e.c === 1 ? '<small>הופעה אחת</small>' : (e.x ? '~' : '') + e.c + ' <small>הופעות</small>') + '</b>דף ' + dafShort(e.a) + '</span>' + starHtml(e) +
     '<span class="m">' + esc(gloss(e)) + (S.edits[e.w] ? ' <span class="edited">נערך</span>' : '') + (e.v.length ? '<br><span class="small">' + esc(altLine(e)) + '</span>' : '') + '</span>' + (open ? detailHtml(e) : '') + '</div>';
 }
 function conceptItem(c) {
@@ -114,11 +89,11 @@ function otherHtml(kind, rows) {
     shown.map(kind === 'words' ? wordItem : conceptItem).join('') +
     (rows.length > shown.length ? '<p class="small muted otherfoot">מוצגות ' + shown.length + ' התוצאות הראשונות מתוך ' + rows.length + '. המתג שלמעלה מציג את כולן.</p>' : '');
 }
+const res = k => k === 1 ? 'תוצאה אחת' : k + ' תוצאות';
 function countText(kind, q, n, m) {
-  if (!q) return kind === 'words' ? (n ? n + ' ערכים' : dict.filter === 'fav' ? 'עוד לא סימנת מילים בכוכב.' : 'אין ערכים בסינון הזה.') : (n ? nConcepts(n) + (cdict.topic === -2 ? ' במועדפים' : ' מן המשנה ומן הגמרא') : cdict.topic === -2 ? 'עוד לא סימנת מושגים בכוכב.' : 'אין מושגים בנושא הזה.');
+  if (!q) return kind === 'words' ? (n ? (n === 1 ? 'ערך אחד' : n + ' ערכים') : dict.filter === 'fav' ? 'עוד לא סימנת מילים בכוכב.' : 'אין ערכים בסינון הזה.') : (n ? nConcepts(n) + (cdict.topic === -2 ? ' במועדפים' : ' מן המשנה ומן הגמרא') : cdict.topic === -2 ? 'עוד לא סימנת מושגים בכוכב.' : 'אין מושגים בנושא הזה.');
   if (!n && !m) return 'לא נמצאו תוצאות, לא במילים ולא במושגים. אפשר לנסות בלי אותיות השימוש, או לחפש מילה מתוך הפירוש.';
   const a = kind === 'words' ? 'מילים וביטויים' : 'מושגים', b = kind === 'words' ? 'מושגים' : 'מילים וביטויים';
-  const res = k => k === 1 ? 'תוצאה אחת' : k + ' תוצאות';
   return a + ': ' + res(n) + '. ' + b + ': ' + res(m) + '.';
 }
 /* the role of a term of the discussion and how it is used (terms.js); role: another one than its usual, in this place */
@@ -133,10 +108,17 @@ function termRows(text) {
 }
 function termsHtml(rows) { return rows.length ? '<div class="otherhead"><b>מונחי הסוגיה</b><span>' + rows.length + '</span></div>' + rows.map(t => '<div class="termrow"><b>' + esc(t.w) + '</b>' + roleHtml(t) + '</div>').join('') : ''; }
 /* what stands above the results: the offer to translate, and the terms */
-function topHtml(q, found) { const t = q ? termRows(dict.q) : []; if (t.length && !found) $('dcount').textContent = ''; return trOffer(q) + termsHtml(t); }
+function topHtml(q, found) { const t = q ? termRows(dict.q) : []; if (t.length && !found) $('dcount').textContent = 'מונחי הסוגיה: ' + res(t.length) + '.'; return trOffer(q) + termsHtml(t); }
 function refill() { if (dictKind === 'concepts' && CN.length) fillCDict(); else fillDict(); }
 /* a tap on any card, from either store, opens it in place. One card is open at a time */
 function bindItem(el) {
+  /* the word of the card is its button for the keyboard and for a screen reader */
+  const w = el.querySelector('.w'); w.tabIndex = 0; w.setAttribute('role', 'button'); w.setAttribute('aria-expanded', String(el.classList.contains('open')));
+  w.onkeydown = ev => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault(); el.click();
+    const again = [...ST.view.querySelectorAll('#dlist .item, #dother .item')].find(x => x.dataset.w === el.dataset.w && x.dataset.i === el.dataset.i); if (again) again.querySelector('.w').focus({ preventScroll: true });
+  };
   el.onclick = ev => {
     if (ev.target.closest('.detail')) return;
     if (el.dataset.w !== undefined) { dict.open = dict.open === el.dataset.w ? null : el.dataset.w; cdict.open = null; }
@@ -174,7 +156,7 @@ const DEL_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="tr
 const SEARCH_HINT = 'חיפוש במילים, בביטויים ובמושגים';
 function renderCDict() {
   ST.view.innerHTML = kindSeg('dkind', 'concepts') +
-    '<div class="dsearch"><input type="search" id="dq" placeholder="' + SEARCH_HINT + '" value="' + esc(dict.q) + '" autocomplete="off" enterkeyhint="search">' +
+    '<div class="dsearch"><input type="search" id="dq" aria-label="חיפוש במילון" placeholder="' + SEARCH_HINT + '" value="' + esc(dict.q) + '" autocomplete="off" enterkeyhint="search">' +
     '<button class="morebtn" id="dmore-opts" aria-expanded="' + !!dict.more + '">סינון ומיון ' + (dict.more ? '▴' : '▾') + (cdict.topic !== -1 || cdict.sort !== 'topic' ? ' •' : '') + '</button></div>' +
     (dict.more ? '<div class="dopts"><div class="seg" id="dsort"><button data-v="topic" aria-pressed="' + (cdict.sort === 'topic') + '">לפי נושאים</button><button data-v="daf" aria-pressed="' + (cdict.sort === 'daf') + '">לפי סדר הדפים</button></div>' +
     '<div class="chips" id="dchips"><button class="chip" data-v="-1" aria-pressed="' + (cdict.topic === -1) + '">הכול</button><button class="chip" data-v="-2" aria-pressed="' + (cdict.topic === -2) + '">מועדפים</button>' +
@@ -232,7 +214,7 @@ function renderDict() {
   const chips = [['all', 'הכול'], ['fav', 'מועדפים'], ['words', 'מילים'], ['phrases', 'ביטויים'], ['rare', 'מילים נדירות'], ['seen', 'למדתי'], ['new', 'עוד לא למדתי']];
   /* on top only the store, the search and one small button; the filters and the order open under it */
   ST.view.innerHTML = kindSeg('dkind', 'words') +
-    '<div class="dsearch"><input type="search" id="dq" placeholder="' + (CN.length ? SEARCH_HINT : 'חיפוש בארמית או בעברית') + '" value="' + esc(dict.q) + '" autocomplete="off" enterkeyhint="search">' +
+    '<div class="dsearch"><input type="search" id="dq" aria-label="חיפוש במילון" placeholder="' + (CN.length ? SEARCH_HINT : 'חיפוש בארמית או בעברית') + '" value="' + esc(dict.q) + '" autocomplete="off" enterkeyhint="search">' +
     '<button class="morebtn" id="dmore-opts" aria-expanded="' + !!dict.more + '">סינון ומיון ' + (dict.more ? '▴' : '▾') + (dict.filter !== 'all' || dict.sort !== 'freq' ? ' •' : '') + '</button></div>' +
     (dict.more ? '<div class="dopts"><div class="seg" id="dsort"><button data-v="freq" aria-pressed="' + (dict.sort === 'freq') + '">לפי שכיחות</button><button data-v="daf" aria-pressed="' + (dict.sort === 'daf') + '">לפי סדר הדפים</button></div>' +
     (dict.sort === 'daf' ? '<select id="dfrom" aria-label="התחלה מדף"><option value="0">מתחילת המסכת (דף ב)</option>' + dafOpts.join('') + '</select>' : '') +
@@ -259,7 +241,7 @@ function dictHtml(from, to) {
 function fillDict() {
   const q = norm(dict.q), rows = dictRows(), other = q && CN.length ? conceptSearch(CN, q) : [];
   dictRowsNow = rows; dict.limit = Math.max(DICT_STEP, Math.min(dict.limit, rows.length));
-  $('dcount').textContent = countText('words', q, rows.filter(studyOk).length, other.length);
+  $('dcount').textContent = countText('words', q, q ? rows.length : rows.filter(studyOk).length, other.length);
   $('dtrbox').innerHTML = topHtml(q, rows.length + other.length); bindOffer();
   $('dlist').innerHTML = dictHtml(0, Math.min(dict.limit, rows.length));
   $('dother').innerHTML = otherHtml('concepts', other);

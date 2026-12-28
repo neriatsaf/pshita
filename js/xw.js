@@ -1,7 +1,7 @@
 /* פשיטא: the arrow crossword (תשחץ): the daily board, personal boards, the archive, the board on screen */
 import './locator.js';   /* first: keeps the modules running in order */
 import { acronymLeak, answerInGloss, norm, plainHebrew, rootLeak, xwLetters, xwVague } from './rules.js';
-import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WDN, WORDS, XWD, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyHas, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track } from './state.js';
+import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WDN, WORDS, XWD, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyHas, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track, sideways } from './state.js';
 import { dayOf, holdLabel, reviewHtml, xwStreakInfo } from './learn.js';
 import { DEL_SVG, drillOn } from './dict.js';
 import { quizCfg } from './quiz.js';
@@ -261,14 +261,29 @@ const XKEY = 'aramit-shabbat-xw';
 /* while typing, the board is saved 400 ms after the last key (xwSaveSoon), not on every key; xwSave writes at once and is
    called on leaving the board, on a tab change, when the app goes to the background or the page is closed, and by the clock
    every five seconds, so nothing typed is lost (1.11.1) */
-let xwSaveT = null;
+let xwSaveT = null, xwSeen = null;   /* xwSeen: the saved text as this tab last wrote or took it in */
 function xwSaveSoon() { clearTimeout(xwSaveT); xwSaveT = setTimeout(xwSave, 400); }
 function xwSave() {
   clearTimeout(xwSaveT); xwSaveT = null;
   const g = ST.xg; if (!g || g.type !== 'xw' || g.arch) return;
   const o = { v: 2, R: g.b.R, C: g.b.C, day: g.day || '', ed: g.b.ed || 0, theme: g.b.theme || '', anchor: !!g.b.anchor, words: g.b.words.map(w => [xwSrc(w.e), w.e.i, w.t, w.clue, w.e.w]), typed: g.typed, hint: [...g.hint], bad: [...g.bad],
     wrongW: [...g.wrongW], hintW: [...g.hintW], act: g.act, cur: g.cur, secs: g.secs || 0, checks: g.checks || 0, open: !!g.open, done: !!g.done };
-  try { localStorage.setItem(XKEY, JSON.stringify(o)); } catch (e) { /* storage full or blocked */ }
+  try { const t = JSON.stringify(o); localStorage.setItem(XKEY, t); xwSeen = t; } catch (e) { /* storage full or blocked */ }
+}
+/* the same board went on in another tab: its letters, hints and clock come in here, so this tab does not write an older copy over
+   them. Not while a letter typed here waits to be saved. Returns whether anything came in */
+function xwJoin() {
+  const g = ST.xg; if (!g || g.type !== 'xw' || g.arch || g.done || xwSaveT) return false;
+  try {
+    const t = localStorage.getItem(XKEY); if (!t || t === xwSeen) return false;
+    const o = JSON.parse(t), ws = g.b.words;
+    if (o.day !== (g.day || '') || !Array.isArray(o.words) || o.words.length !== ws.length || !Array.isArray(o.typed) || o.typed.length !== g.typed.length ||
+      !o.words.every((w, i) => w[4] === ws[i].e.w && w[2] === ws[i].t)) return false;   /* another board: this one stays */
+    xwSeen = t; const was = JSON.stringify([g.typed, [...g.hint], g.done]);
+    g.typed = o.typed.map(x => typeof x === 'string' ? x : ''); g.hint = new Set(o.hint || []); g.wrongW = new Set(o.wrongW || []); g.hintW = new Set(o.hintW || []);
+    g.secs = Math.max(g.secs || 0, o.secs | 0); g.checks = Math.max(g.checks || 0, o.checks | 0); g.done = !!o.done; g._tp = null;
+    return JSON.stringify([g.typed, [...g.hint], g.done]) !== was;
+  } catch (e) { return false; }
 }
 function xwForget() { clearTimeout(xwSaveT); xwSaveT = null; try { localStorage.removeItem(XKEY); } catch (e) { /* ignore */ } }
 function xwLoad() {
@@ -459,10 +474,8 @@ function openXWHelp() {
     '<li><b>משבצת מפוצלת ומסגרת זהב.</b> במשבצת עם שתי הגדרות, לחיצה בוחרת אחת מהן. מסגרת הזהב מסמנת איזו הגדרה פעילה כרגע.</li>' +
     '<li><b>ביטויים וראשי תיבות.</b> <span class="xh-k">(3, 4)</span> מציין ביטוי בן שתי מילים: כותבים ברצף, בלי רווח. <span class="xh-k">(ר"ת)</span> מציין ראשי תיבות: כותבים את האותיות בלי גרשיים, למשל <span class="xh-k">שס</span> או <span class="xh-k">רמבם</span>.</li>' +
     '<li><b>מילים פתורות ורמזים.</b> מילה שנפתרה נצבעת וננעלת, כדי לעזור בהצטלבויות. נתקעתם? כפתור הרמז 💡 חושף אות אחת במילה הפעילה (שלושה רמזים לכל לוח), ו"ניקוי מילה" מוחק אותה כדי להתחיל מחדש.</li>' +
-    '</ul><button class="btn wide" id="xh-ok">הבנתי, בואו נתחיל</button></div>');
-  const sh = $('sheet'), done = () => { try { localStorage.setItem(XW_HELP_KEY, '1'); } catch (x) { /* storage blocked */ } closeSheet(); };
-  $('xh-ok').onclick = done;
-  if (sh) sh.onclick = ev => { if (ev.target.id === 'sheet') done(); };
+    '</ul><button class="btn wide" id="xh-ok">הבנתי, בואו נתחיל</button></div>', false, () => { try { localStorage.setItem(XW_HELP_KEY, '1'); } catch (x) { /* storage blocked */ } });
+  $('xh-ok').onclick = closeSheet;
 }
 const XARROW = {
   l: '<svg viewBox="0 0 10 10"><path d="M9 5H1.5M4.5 2L1.5 5l3 3"/></svg>',
@@ -481,6 +494,8 @@ function xwSolved(w) { return w.cells.every(k => ST.xg.typed[k] && norm(ST.xg.ty
    left and then down), the top edge for a word that starts below (straight down, or down and then left).
    In a shared cell the left-starting word is always on top */
 const XLEFT = { l: 1, ld: 1 };
+/* a letter cell for a screen reader: its row and column (from the right), and the letter in it */
+function xwCellName(k) { const g = ST.xg, C = g.b.C; return 'שורה ' + (Math.floor(k / C) + 1) + ', טור ' + (k % C + 1) + ', ' + (g.typed[k] ? 'האות ' + norm(g.typed[k]) : 'ריקה'); }
 function xwBoardHtml() {
   /* no frame marks the anchor word on the board (removed 24.11.2026 at the owner's request) */
   const g = ST.xg, b = g.b, act = b.words[g.act], on = new Set(act.cells);
@@ -494,7 +509,7 @@ function xwBoardHtml() {
         (g.cw[k].some(i => xwSolved(b.words[i])) ? ' sol' : '');   /* a letter of a solved word: a slightly different shade */
       const pk = g.peek && !g.typed[k];   /* 🛠️ beta: the solution shows faint in the cells not filled */
       const ar = (arrows[k] || []).map(x => '<i class="xa xa-' + x.t + (xwSolved(b.words[x.wi]) ? ' done' : '') + '" data-wi="' + x.wi + '" aria-hidden="true">' + XARROW[x.t] + '</i>').join('');
-      h += '<button class="' + cls + (pk ? ' peek' : '') + '" data-k="' + k + '" aria-label="משבצת">' + esc(pk ? b.L[k] : norm(g.typed[k])) + ar + '</button>';
+      h += '<button class="' + cls + (pk ? ' peek' : '') + '" data-k="' + k + '" aria-label="' + xwCellName(k) + '">' + esc(pk ? b.L[k] : norm(g.typed[k])) + ar + '</button>';
     } else if (b.K[k]) {
       const ks = b.K[k].slice().sort((x, y) => (XLEFT[y.t] ? 1 : 0) - (XLEFT[x.t] ? 1 : 0)), two = ks.length > 1;
       h += '<button class="cell-clue' + (ks.some(x => x.wi === g.act) ? ' kon' : '') + (two ? ' two' : '') + (ks.every(x => xwSolved(b.words[x.wi])) ? ' solved' : '') + '" data-k="' + k + '">' +
@@ -613,7 +628,7 @@ function renderXW() {
   ST.view.innerHTML = '<div class="xw"><div class="row between"><span class="small muted"><b class="xtime" id="xw-time">' + mmss(g.secs || 0) + '</b> <span id="xw-left"></span></span><span>' + (g.day || g.arch ? '' : '<button class="link" id="xw-new">לוח חדש</button> ') + '<button class="xhelp" id="xw-help" aria-label="איך משחקים?">?</button><button class="link" id="quit">חזרה</button></span></div>' +
     labNavHtml(g, g.b.ed, 'lx') +
     '<div class="xbar" id="xw-bar" aria-live="polite"></div>' +
-    '<div class="xgrid" id="xw-grid" dir="rtl" style="grid-template-columns:repeat(' + g.b.C + ',1fr);grid-template-rows:repeat(' + g.b.R + ',1fr)"></div>' +
+    '<div class="xgwrap"><div class="xgrid" id="xw-grid" dir="rtl" style="grid-template-columns:repeat(' + g.b.C + ',1fr);grid-template-rows:repeat(' + g.b.R + ',1fr)"></div></div>' +
     '<div class="xlow">' +
     '<div class="xtools"><button id="xw-hint"></button><button id="xw-clear">ניקוי מילה 🗑️</button><button class="pin" id="xw-pin"></button></div>' +
     '<div class="xkb" dir="ltr">' + XKEYS.map((row, i) => '<div class="r' + i + '">' + row.split('').map(ch => '<button data-ch="' + ch + '">' + ch + '</button>').join('') +
@@ -645,8 +660,20 @@ function xwFit(depth) {
   const tabs = document.getElementById('tabs'); if (tabs && !depth) ST.view.style.paddingBottom = (tabs.offsetHeight + 4) + 'px';
   const kb = ST.view.querySelector('.xkb'); kb.style.setProperty('--kh', '44px');
   const box = ST.view.querySelector('.xw'), cs = getComputedStyle(ST.view), gap = parseFloat(getComputedStyle(box).rowGap) || 0;
+  /* on its side: the board beside the keyboard, whole when its cells stay large enough for a definition, and otherwise it scrolls */
+  if (sideways()) {
+    const wrap = grid.parentNode, full = ST.view.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), w = wrap.clientWidth - 6;
+    for (const kh of [44, 38, 34, 30]) {
+      kb.style.setProperty('--kh', kh + 'px');
+      let sum = -gap; for (const el of box.children) if (el !== wrap) sum += el.offsetHeight + gap;
+      if (sum <= full) break;
+    }
+    const c = Math.min(w / ST.xg.b.C, Math.max(full / ST.xg.b.R, XSIDE));
+    grid.style.width = Math.floor(c * ST.xg.b.C) + 'px'; grid.style.height = Math.floor(c * ST.xg.b.R) + 'px';
+    xwSeeCur(); return;
+  }
   let others = 0, n = 0;
-  for (const el of box.children) { if (el !== grid) { others += el.offsetHeight; n++; } }
+  for (const el of box.children) { if (el !== grid.parentNode) { others += el.offsetHeight; n++; } }
   const free = ST.view.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - others - gap * n - 2;
   /* square cells: as large as the width and the free height allow for this board's columns and rows */
   const R = ST.xg.b.R, C = ST.xg.b.C, wide = ST.view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -662,6 +689,9 @@ function xwFit(depth) {
     if (over > 0) { ST.view.style.paddingBottom = (parseFloat(ST.view.style.paddingBottom) + over) + 'px'; xwFit(1); }
   }
 }
+const XSIDE = 50;   /* the smallest cell of a board on its side, in pixels: a definition is still whole in it */
+/* a board that scrolls keeps the cell being typed in sight */
+function xwSeeCur() { const el = sideways() && $('xw-grid') && $('xw-grid').children[ST.xg.cur]; if (el) el.scrollIntoView({ block: 'nearest' }); }
 /* fonts that arrive late, the address bar or the system bar of the phone change the height after the first layout */
 function xwRefit() { if (R.tab === 'xw' && R.sub === 'board' && ST.xg && ST.xg.type === 'xw' && $('xw-grid')) { xwFit(); xwFitClues(); xwBarSizeSoon(true); } }
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(xwRefit);
@@ -693,7 +723,7 @@ function xwPaint() {
   const qb = $('quit'); if (qb) qb.textContent = !g.done && g.b.L.every((ch, k) => !ch || g.typed[k]) ? 'סיכום' : 'חזרה';
   /* anything that changed height on this paint (a line of text that wrapped) must not push the keyboard under the tab bar */
   const kb = ST.view.querySelector('.xkb'), tabs = document.getElementById('tabs'), grid = $('xw-grid');
-  if (kb && tabs && grid && grid.style.width && kb.getBoundingClientRect().bottom > tabs.getBoundingClientRect().top + 1) xwFit();
+  if (kb && tabs && !sideways() && grid && grid.style.width && kb.getBoundingClientRect().bottom > tabs.getBoundingClientRect().top + 1) xwFit();
 }
 function xwLeftHtml(left) {
   const g = ST.xg, daily = g.arch || (g.day && g.b.anchor);
@@ -721,6 +751,7 @@ function xwPatch() {
       const t = pk ? b.L[k] : norm(g.typed[k] || ''), n = el.firstChild;
       if (n && n.nodeType === 3) { if (!t) n.remove(); else if (n.data !== t) n.data = t; }
       else if (t) el.insertBefore(document.createTextNode(t), n);
+      const nm = xwCellName(k); if (el.getAttribute('aria-label') !== nm) el.setAttribute('aria-label', nm);
       for (const a of el.children) if (a.classList.contains('xa')) a.classList.toggle('done', solved[+a.dataset.wi]);
     } else if (b.K[k]) {
       const ks = b.K[k], cls = 'cell-clue' + (ks.some(x => x.wi === g.act) ? ' kon' : '') + (ks.length > 1 ? ' two' : '') + (ks.every(x => solved[x.wi]) ? ' solved' : '');
@@ -748,6 +779,7 @@ function xwPatch() {
   }
   const lh = xwLeftHtml(left); if (lh !== g._left) { $('xw-left').innerHTML = g._left = lh; }
   const qb = $('quit'), qt = !g.done && !left ? 'סיכום' : 'חזרה'; if (qb && qb.textContent !== qt) qb.textContent = qt;
+  xwSeeCur();
 }
 /* the keys of the crossword react on the touch itself (pointerdown), with one listener for the whole keyboard; the click
    that follows a touch is passed over, and a click with no touch before it (a screen reader, Enter on a key) still types */
@@ -965,10 +997,11 @@ function xwSummary() {
   const words = g.b.words.slice().sort((x, y) => x.clue - y.clue);
   openSheet('<h2>' + (g.done ? (g.arch ? 'פתרת את מהדורה #' + g.b.ed + ' מהארכיון' : g.day ? 'פתרת את התשחץ היומי' + (g.b.anchor ? ' #' + g.b.ed : '') : 'פתרת את הלוח') : 'הלוח מלא') + '</h2>' +
     '<div class="stats"><div class="stat"><b>' + mmss(g.secs || 0) + '</b><span>זמן</span></div><div class="stat"><b>' + g.b.words.length + '</b><span>מילים</span></div><div class="stat"><b>' + h + '</b><span>רמזים</span></div></div>' +
-    (wrong ? '<p class="small strong">יש בלוח ' + nWrongCells(wrong) + '. בדיקת שגיאות תסמן ' + (wrong === 1 ? 'אותה' : 'אותן') + '.</p>' : '') +
+    (wrong ? '<p class="small strong">יש בלוח ' + nWrongCells(wrong) + '. אפשר לחזור ללוח ולתקן.</p>' : '') +
     (g.b.anchor ? '<p class="small muted">' + esc('#' + g.b.ed + ', ' + g.b.theme) + '</p>' : '') +
     (isDaily && g.b.anchor ? streakLineHtml(xi, 'הרצף בתשחץ היומי') : '') +
-    '<div class="review xwlist">' + words.map(w => '<div' + (g.b.anchor && w === g.b.words[0] ? ' class="anc"' : '') + '><b>' + esc(w.e.w) + '</b> <span>' + esc(xwDef(w.e)) + '</span>' + xwMore(w.e) + '</div>').join('') + '</div>' +
+    /* a full board with mistakes can still be solved: its answers stay folded until asked for (2.0.6) */
+    (g.done ? '' : '<details class="xwsol"><summary>הצגת הפתרונות</summary>') + '<div class="review xwlist">' + words.map(w => '<div' + (g.b.anchor && w === g.b.words[0] ? ' class="anc"' : '') + '><b>' + esc(w.e.w) + '</b> <span>' + esc(xwDef(w.e)) + '</span>' + xwMore(w.e) + '</div>').join('') + '</div>' + (g.done ? '' : '</details>') +
     (g.done
       ? '<div class="share-act"><button class="btn wide share-btn" id="xs-share">' + SHARE_SVG + '<span>שתף תוצאה</span></button><button class="link share-txt" id="xs-share-txt">העתק כטקסט</button></div>' +
         '<button class="btn line wide" id="xs-new">לוח חדש</button>'
@@ -1056,4 +1089,4 @@ document.addEventListener('keydown', ev => {
   else if (k === ' ') { ev.preventDefault(); const ws = ST.xg.cw[ST.xg.cur]; if (ws && ws.length > 1) { ST.xg.act = ws.find(i => i !== ST.xg.act); xwHere(); xwPatch(); xwSaveSoon(); } }
 });
 
-export { BK, SHARE_SVG, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareImageCard, shareLink, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCardData, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };
+export { BK, SHARE_SVG, XE, dailyInit, xwcInit, XKEY, XKEYS, XW_ALL, XW_TWO, XW_TWO_OK, archMax, bankInit, bindLabNav, copyText, dailyShareText, shareImageCard, shareLink, shareResult, keyLetter, labNavHtml, lazyFor, mmss, openArchWD, openArchXW, openArchive, renderGameReview, renderXW, renderXWReview, renderXWSetup, restoreXw, shareLines, startXWDaily, xwAns, xwCardData, xwCfg, xwDailyBoard, xwEdition, xwEntry, xwFromRefs, xwGame, xwInit, xwJoin, xwLoad, xwOpen, xwOv, xwPaint, xwPool, xwSave, xwSrc, xwStale, xwStopClock, xwTry };

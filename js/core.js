@@ -66,6 +66,25 @@ function gradeProg(p, ok, recall, t, F, mode) {
   return p;
 }
 
+/* ---------- the round of the daily study (2.0.5) ---------- */
+/* one round holds at most 30 entries. The reviews that are due come first, the most urgent of them at the head, and new entries
+   take the places that are left; what found no place simply waits for the next round (nothing about it is changed) */
+const ROUND = 30;
+/* how urgent a review is, the lowest first: the chance to remember the entry today, by FSRS. An entry that was begun and never
+   answered (or added by hand) comes before all; one missed today was seen a moment ago (chance 1), so it comes last.
+   Without the engine: the days left until the review, which are fewer the longer it is overdue. p is not changed */
+function urgency(p, t, F) {
+  if (!p.n) return -Infinity;
+  if (!F) return p.d - t;
+  const c = fsrsState(Object.assign({}, p), t, F);
+  return F.retrievability(t - c.ls, c.s);
+}
+/* due and fresh: the entries that wait today, all of them; prog(e): the record of an entry. Equal ones keep the order they came in */
+function dayRound(due, fresh, prog, t, F) {
+  const q = due.map(e => [urgency(prog(e), t, F), e]).sort((a, b) => a[0] === b[0] ? 0 : a[0] < b[0] ? -1 : 1).slice(0, ROUND).map(x => x[1]);
+  return { due: q, fresh: fresh.slice(0, ROUND - q.length) };
+}
+
 /* ---------- "איפה בגמרא?" ---------- */
 /* 100 a passage: the exact page 100, one page off 85, two 70, three 55, further in the chapter 40; a wrong chapter next to
    the right one LOC_NEAR, any other chapter 0. Ten passages make 1,000 */
@@ -175,6 +194,84 @@ function carryRenames(s, aliases) {
   return changed;
 }
 
+/* ---------- two open tabs ----------
+   Every tab holds the whole state in memory, so a tab that saved what it holds wiped what another tab had saved since. Now a
+   tab takes in the saved state before it writes (state.js). base: the state both started from; mine: this tab's; theirs: the
+   saved one. What only one of them changed (or took away) is taken from it. What both changed goes to merge(newer, older), the
+   rules of the cloud merge (mergeState, sync.js); a reset or an import (a higher gen) wins whole. A state written by a version
+   that did not join (no tabs mark) may be an old copy, so all of it goes through merge and nothing counts as taken away.
+   The three are not changed */
+const same = (x, y) => x === y || (x !== undefined && y !== undefined && JSON.stringify(x) === JSON.stringify(y));
+function joinTabs(base, mine, theirs, merge) {
+  const o = x => (isObj(x) ? x : {}), g = x => (Number.isFinite(x.gen) ? x.gen : 0), at = x => (Number.isFinite(x.at) ? x.at : 0);
+  const B = o(base), M = o(mine), T = o(theirs), newer = at(T) > at(M) ? T : M, older = newer === M ? T : M;
+  if (g(M) !== g(T)) return Object.assign({}, g(M) > g(T) ? M : T);
+  if (g(M) !== g(B)) return Object.assign({}, newer);
+  if (!T.tabs) return merge ? Object.assign({}, M, merge(M, T)) : Object.assign({}, M);
+  const out = Object.assign({}, M, { onboarded: !!(M.onboarded || T.onboarded), schemaVersion: Math.max(M.schemaVersion || 1, T.schemaVersion || 1), at: Math.max(at(M), at(T)), ev: {} });
+  const part = () => ({ prog: {}, best: {}, settings: {}, edits: {}, fav: {}, miss: {}, ev: { f: {}, m: {}, e: {} } }), pn = part(), po = part(), clash = [];
+  const put = (m, k, v) => { if (v !== undefined) m[k] = v; };
+  /* kind: a map whose additions and removals carry their moment (S.ev), so the two move together */
+  for (const [key, kind] of [['prog'], ['best'], ['settings'], ['edits', 'e'], ['fav', 'f'], ['miss', 'm']]) {
+    const ev = x => o(o(x.ev)[kind]), b = o(B[key]), m = o(M[key]), t = o(T[key]), res = {}, rev = {};
+    const keys = new Set([b, m, t].concat(kind ? [ev(B), ev(M), ev(T)] : []).flatMap(x => Object.keys(x)));
+    for (const k of keys) {
+      const eq = (x, xe, y, ye) => same(x[k], y[k]) && (!kind || same(xe[k], ye[k]));
+      const only = eq(m, ev(M), t, ev(T)) || eq(t, ev(T), b, ev(B)) ? M : eq(m, ev(M), b, ev(B)) ? T : null;
+      if (only) { put(res, k, o(only[key])[k]); if (kind) put(rev, k, ev(only)[k]); continue; }
+      clash.push([key, k, kind]);
+      put(pn[key], k, o(newer[key])[k]); put(po[key], k, o(older[key])[k]);
+      if (kind) { put(pn.ev[kind], k, ev(newer)[k]); put(po.ev[kind], k, ev(older)[k]); }
+    }
+    out[key] = res; if (kind && Object.keys(rev).length) out.ev[kind] = rev;
+  }
+  if (clash.length) {
+    const r = merge ? merge(pn, po) : pn;
+    for (const [key, k, kind] of clash) { put(out[key], k, o(r[key])[k]); if (kind) { const v = o(o(r.ev)[kind])[k]; if (v !== undefined) (out.ev[kind] = out.ev[kind] || {})[k] = v; } }
+  }
+  return out;
+}
+
+/* ---------- page prep: which words of an amud are worth learning before it ----------
+   An amud is a number (0 is ב ע"א). learned: the pages the learner has learned, [first amud, last amud]; asked: the amudim that
+   are prepared, which never count as learned */
+/* st: the saved choice, S.settings.learned: { d0, d1 } a range of pages, { seq: 1 } in order up to the amud, or nothing chosen.
+   Nothing chosen: a page range of the study screen that opens at the first page (the first opening asks "באיזה דף אתם אוחזים")
+   holds what was learned, and its last page is the one in hand, learned only up to the amud; any other range may be
+   just what is practised now, so without one the pages count as learned in order */
+function learnedRange(st, sc, asked) {
+  const a0 = d => (d - 2) * 2, ok = x => isObj(x) && Number.isInteger(x.d0) && Number.isInteger(x.d1) && x.d0 >= 2 && x.d1 >= x.d0;
+  if (ok(st)) return [a0(st.d0), a0(st.d1) + 1];
+  if (!(isObj(st) && st.seq) && isObj(sc) && sc.by === 'daf' && ok(sc) && sc.d0 === 2 && a0(sc.d1) !== asked[0] - asked[0] % 2) return [0, a0(sc.d1) + 1];
+  return [0, asked[0] - 1];
+}
+/* how many times an entry stands in the learned pages: pages(i) its amudim, times(i, a) how many times on one of them, kin[i] the
+   entries that are the same word in another form (מהכא and הכא), counted with it. It stops past the line */
+const PREP_MAX = 3;
+function learnedCount(i, range, asked, pages, times, kin) {
+  let n = 0;
+  for (const j of [i].concat((kin && kin[i]) || [])) for (const a of pages(j)) {
+    if (a < range[0] || a > range[1] || asked.indexOf(a) >= 0) continue;
+    n += times(j, a); if (n > PREP_MAX) return n;
+  }
+  return n;
+}
+
+/* the words of a prep, in two lists: first, which do not stand in the learned pages at all, and few, which stand there up to PREP_MAX
+   times. Out: a word that is common in all the Talmud, one that is known, and one that stood there more. The words of each list by how
+   often they stand in the tractate, so what serves most is learned first, also when the list is long.
+   o: n (how many entries), pages, times, kin, common (a Set), known(i), count(i), range, asked */
+function prepWords(o) {
+  const first = [], few = [], here = i => o.pages(i).some(a => o.asked.indexOf(a) >= 0);
+  for (let i = 0; i < o.n; i++) {
+    if (o.common.has(i) || !here(i) || [i].concat(o.kin[i] || []).some(o.known)) continue;
+    const c = learnedCount(i, o.range, o.asked, o.pages, o.times, o.kin);
+    if (c <= PREP_MAX) (c ? few : first).push(i);
+  }
+  const by = (x, y) => o.count(y) - o.count(x) || x - y;
+  return { first: first.sort(by), few: few.sort(by) };
+}
+
 /* ---------- the quiz (1.18) ---------- */
 /* a content quiz that does not ask again what it just asked: the questions come from those not in the rolling list of the
    last ones asked (oldest first when the fresh ones run out), and the list keeps the newest RECENT_MAX ids.
@@ -201,4 +298,4 @@ function quizTally(z, ok) {
   return z;
 }
 
-export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRunsAt, fsrsState, gradeProg, locMineDaf, locPerekPassages, pickFresh, pushRecent, quizTally, readBackup, RECENT_MAX, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf };
+export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRound, dayRunsAt, fsrsState, gradeProg, joinTabs, learnedCount, learnedRange, locMineDaf, locPerekPassages, pickFresh, PREP_MAX, prepWords, pushRecent, quizTally, readBackup, RECENT_MAX, ROUND, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf, urgency };

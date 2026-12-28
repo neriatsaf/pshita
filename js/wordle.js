@@ -1,13 +1,13 @@
 /* פשיטא: the Wordle of the tractate: one word of five letters a day, six guesses */
 import './xw.js';   /* first: keeps the modules running in order */
 import { norm, xwLetters } from './rules.js';
-import { $, BYID, CN, D, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track } from './state.js';
+import { $, BYID, CN, D, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track, sideways } from './state.js';
 import { wdScore, wdStatsAdd, wdStatsOf } from './core.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
 import { BK, SHARE_SVG, XE, XKEYS, bindLabNav, shareImageCard, shareResult, labNavHtml, openArchWD, shareLines, xwAns, xwEdition, xwEntry, xwSrc } from './xw.js';
 import { localDay, now, shareBackup } from './settings.js';
-import { bindInstall, bindSyncNudge, goBack, installHtml, nav, syncNudgeHtml } from './main.js';
+import { R, bindInstall, bindSyncNudge, goBack, installHtml, nav, syncNudgeHtml } from './main.js';
 
 /* ---------- Wordle of the tractate (וורדל מסכת שבת): one word of five letters a day, six guesses ----------
    The word of the day comes from the list prepared in daily-boards.js, so it is the same on every device.
@@ -57,6 +57,13 @@ function wdFor(day, arch) {
   return g;
 }
 function wdSave() { if (ST.wd && ST.wd.arch) return; try { localStorage.setItem(WKEY, JSON.stringify({ day: ST.wd.day, ans: ST.wd.ans, rows: ST.wd.rows, hint: ST.wd.hint, done: ST.wd.done, won: ST.wd.won })); } catch (x) { /* storage blocked */ } }
+/* the word of today went on in another tab: its guesses come in here (they only add up). Returns whether anything came in */
+function wdJoin() {
+  const g = ST.wd; if (!g || g.arch || g.done) return false;
+  const o = wdFor(g.day, false); if (!o || (o.rows.length <= g.rows.length && o.hint === g.hint)) return false;
+  if (o.rows.length > g.rows.length) Object.assign(g, { rows: o.rows, done: o.done, won: o.won, cur: '' });
+  g.hint = g.hint || o.hint; return true;
+}
 /* the hint of the day: the meaning of the word without the word or its root (wdclues.js); the chapter only for a word with none */
 let WDC = {};
 function wdcInit() { WDC = window.WD_CLUES || {}; }
@@ -122,6 +129,15 @@ function wdFit() {
   const tabs = document.getElementById('tabs'); if (tabs) ST.view.style.paddingBottom = (tabs.offsetHeight + 4) + 'px';
   if (ST.wd && ST.wd.done) { const cs0 = getComputedStyle(ST.view), wide0 = ST.view.clientWidth - parseFloat(cs0.paddingLeft) - parseFloat(cs0.paddingRight); grid.style.setProperty('--wt', Math.floor(Math.max(30, Math.min((wide0 - 24) / 5, 46))) + 'px'); return; }
   const kb = ST.view.querySelector('.xkb'), box = ST.view.querySelector('.wd'), cs = getComputedStyle(ST.view), gap = parseFloat(getComputedStyle(box).rowGap) || 0;
+  if (sideways()) {
+    const full = ST.view.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    for (const kh of [50, 44, 38, 34]) {
+      if (kb) kb.style.setProperty('--kh', kh + 'px');
+      let sum = -gap; for (const el of box.children) if (el !== grid) sum += el.offsetHeight + gap;
+      if (sum <= full) break;
+    }
+    grid.style.setProperty('--wt', Math.floor(Math.max(24, Math.min((grid.clientWidth - 24) / 5, (full - 30) / 6, 62))) + 'px'); return;
+  }
   /* on a short or crowded screen the keys get lower before the tiles get too small to read */
   let free = 0;
   for (const kh of [50, 44, 38, 34]) {
@@ -134,6 +150,8 @@ function wdFit() {
   const t = Math.floor(Math.max(24, Math.min((wide - 24) / 5, (free - 30) / 6, 62)));
   grid.style.setProperty('--wt', t + 'px');
 }
+/* the phone turned on its side and back: the tiles are sized again */
+window.addEventListener('resize', () => { if (R.tab === 'games' && R.sub === 'wordle' && ST.wd) wdFit(); });
 /* the word of a day that has ended gives way to today's word as soon as the reader touches the board */
 function wdRoll() { if (ST.wd && !ST.wd.arch && ST.wd.day !== localDay()) { ST.wd = wdToday(); if (ST.wd) { renderWordle(); toast('התחיל יום חדש: זו המילה של היום'); } return true; } return false; }
 /* typing touches only the five tiles of the row being typed (1.15), so a fast typist never waits for the whole screen to be
@@ -276,4 +294,4 @@ function shieldNotice() {
   if (msgs.length) { S.settings.shieldSeen = seen; save(); toast(msgs.join('. ')); }
 }
 
-export { WDC, wdcInit, WKEY, backupDue, backupNote, renderWordle, shieldMeterHtml, shieldNotice, startWordle, streakInfo, streakLineHtml, streakOf, wdDel, wdDict, wdEnter, wdFor, wdScore, wdShareText, wdToday, wdType, wdValid };
+export { WDC, wdcInit, WKEY, backupDue, backupNote, renderWordle, shieldMeterHtml, shieldNotice, startWordle, streakInfo, streakLineHtml, streakOf, wdDel, wdDict, wdEnter, wdFor, wdJoin, wdScore, wdShareText, wdToday, wdType, wdValid };

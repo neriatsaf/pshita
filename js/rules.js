@@ -39,14 +39,18 @@ function plainGloss(w, g, t = String(g).replace(/\s*\([^)]*\)/g, '').trim()) { r
    עבד)" asks with what the bracket tells. A meaning that has nothing else ("מקפיד" of קפיד) stays as it is.
    options: for the answers to choose from (the word itself is in the question): the phrases go, unless nothing else is left */
 const BLANK = '___';
-function askGloss(ways, g, options) {
-  const ws = ways.map(w => (String(w).match(/[א-ת"'׳״]+/g) || []).map(norm)).filter(l => l.length).sort((a, b) => b.length - a.length);
-  const mask = t => { const out = []; let last = 0; const ks = [...t.matchAll(/[א-ת"'׳״]+/g)].map(m => ({ a: m.index, z: m.index + m[0].length, t: m[0], n: norm(m[0]) }));
-    for (let i = 0; i < ks.length; i++) for (const w of ws) {
+/* a text with a blank in place of the words of ws, each a list of its normalised parts */
+const maskOf = ws => t => { const out = []; let last = 0; const ks = [...t.matchAll(/[א-ת"'׳״]+/g)].map(m => ({ a: m.index, z: m.index + m[0].length, t: m[0], n: norm(m[0]) }));
+  for (let i = 0; i < ks.length; i++) for (const w of ws) {
       if (i + w.length > ks.length || !w.every((x, j) => j ? ks[i + j].n === x : ks[i].n.endsWith(x))) continue;
       const pre = ks[i].n.slice(0, ks[i].n.length - w[0].length); if (pre && pre !== 'ו' && (!/^[ושהבלכמד]{1,2}$/.test(pre) || w.join('').length < 3)) continue;
       out.push(t.slice(last, ks[i].a), ks[i].t.slice(0, pre.length), BLANK); i += w.length - 1; last = ks[i].z; break; }
-    return out.join('') + t.slice(last); };
+  return out.join('') + t.slice(last); };
+/* the text beside a word that is asked for, with a blank wherever the word itself stands in it */
+function maskWord(w, t) { return maskOf([[norm(w)]])(String(t)); }
+function askGloss(ways, g, options) {
+  const ws = ways.map(w => (String(w).match(/[א-ת"'׳״]+/g) || []).map(norm)).filter(l => l.length).sort((a, b) => b.length - a.length);
+  const mask = maskOf(ws);
   const phrase = t => { const k = t.indexOf(':'); if (k < 0) return null; const p = t.slice(0, k), q = mask(p); return q === p ? null : { q, he: t.slice(k + 1).trim(), only: !/[א-ת]/.test(q) }; };
   const senses = String(g).split(/;(?![^(]*\))/).map(x => x.trim()).filter(Boolean).map(t => {
     const x = t.replace(/\s*\(([^)]*)\)/g, (m, b) => { const q = b.split(/;\s*/).map(c => { const f = phrase(c); return f ? f.only ? '' : f.q + ': ' + f.he : c.includes(':') ? c : mask(c); }).filter(c => /[א-ת]/.test(c)).join('; ');
@@ -166,4 +170,56 @@ function acronymLeak(ans, clue) {
   return '';
 }
 
-export { HE_KEEP, acronymLeak, answerInGloss, askGloss, norm, plainGloss, plainHebrew, rootLeak, stripPrefix, xwLetters, xwVague };
+/* the search of the dictionary (28.12.2026): a word that is no headword as it was typed is tried again without the letters that join a word (ב, ל, כ, מ, ש, ה, ו, ד: "במתניתין", "והתנן"),
+   and by its spelling with or without ו and י ("אצטריך": איצטריך). q, and the words of the list, as norm() gives them */
+function peeled(q) {
+  const out = []; let w = q; const i = q.indexOf(' ');
+  for (let n = 0; n < 3 && /^[ובלכמשהדא]/.test(w) && (i < 0 ? w.length : w.indexOf(' ')) > 3; n++) { w = w.slice(1); out.push(w); }
+  return out;
+}
+const noVowel = w => { const s = w.replace(/[וי]/g, ''); return s.replace(/ /g, '').length >= 3 ? s : ''; };
+/* the rank of a headword that is found only so (names: its spellings), or -1: 0 the word without its joining letters, 1 the word in another spelling, 2 both.
+   memo: { q } keeps what was made of the text, for a list of thousands of words */
+function looseRank(q, names, memo) {
+  if (memo.q !== q) { memo.q = q; memo.cut = peeled(q); memo.bone = noVowel(q); memo.bones = memo.cut.map(noVowel).filter(x => x.length > 3); }
+  if (names.some(n => memo.cut.includes(n))) return 0;
+  if (!memo.bone) return -1; const near = names.map(noVowel);
+  return near.includes(memo.bone) ? 1 : near.some(n => memo.bones.includes(n)) ? 2 : -1;
+}
+/* a hit on the word itself comes first. When there is one, the text without its first letter counts only as a whole word: "דלמא" is דילמא, and not every "למא" inside another word.
+   With none, the word is looked for without its joining letters and in another spelling (looseRank), above the words that only hold the text */
+const loose = {};
+function ranked(list, rank, names, q) {
+  let hits = list.map(e => [rank(e), e]).filter(x => x[0] >= 0);
+  if (hits.some(x => x[0] === 0)) hits = hits.filter(x => x[0] % 1 === 0); else for (const e of list) { const r = looseRank(q, names(e), loose); if (r < 0) continue; const h = hits.find(x => x[1] === e); if (h) h[0] = 0.1 + r / 10; else hits.push([0.1 + r / 10, e]); }
+  return hits.sort((x, y) => x[0] - y[0]).map(x => x[1]);
+}
+/* a hit by the text without its first letter: half a rank more when it is only a part of a word */
+const word = (t, w) => (' ' + t + ' ').includes(' ' + w + ' '), begins = (t, w) => (' ' + t).includes(' ' + w);
+function searchWords(list, q, glossOf) {
+  const qs = stripPrefix(q), cut = qs !== q;
+  return ranked(list, e => {
+    if (e.nw === q || e.sw === qs || e.nw === qs || e.alt.some(v => v[0] === q || v[1] === qs || v[0] === qs)) return 0;
+    if (e.nw.startsWith(q) || !cut && begins(e.sw, q) || e.alt.some(v => v[0].startsWith(q))) return 1;
+    if (cut && (word(e.nw, qs) || word(e.sw, qs))) return 1;
+    if (cut && (begins(e.sw, qs) || e.alt.some(v => v[1].startsWith(qs)))) return word(e.nw, q) ? 1 : 1.5;
+    if (e.nw.includes(q)) return 2;
+    if (qs.length >= 2 && (e.sw.includes(qs) || e.nw.includes(qs))) return cut ? 2.5 : 2;
+    return q.length >= 2 && glossOf(e).includes(q) ? 3 : -1;
+  }, e => [e.nw].concat(e.alt.map(v => v[0])), q);
+}
+function searchConcepts(list, q, glossOf) {
+  const qs = stripPrefix(q), cut = qs === q ? 0 : 0.5;
+  return ranked(list, c => {
+    if (c.nw === q || c.nw === qs) return 0;
+    if (c.nw.startsWith(q)) return 1;
+    if (c.nw.startsWith(qs)) return 1 + cut;
+    if (c.nw.split(' ').some(x => x.startsWith(q))) return 2;
+    if (qs.length >= 2 && c.nw.split(' ').some(x => x.startsWith(qs))) return 2 + cut;
+    if (c.nw.includes(q)) return 3;
+    if (qs.length >= 2 && c.nw.includes(qs)) return 3 + cut;
+    return q.length >= 2 && (c.ns.includes(q) || glossOf(c).includes(q)) ? 4 : -1;
+  }, c => [c.nw], q);
+}
+
+export { HE_KEEP, acronymLeak, answerInGloss, askGloss, maskWord, norm, plainGloss, plainHebrew, rootLeak, searchConcepts, searchWords, stripPrefix, xwLetters, xwVague };

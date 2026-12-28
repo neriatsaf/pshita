@@ -1,19 +1,19 @@
 /* פשיטא: the data of the dictionary, the saved state (aramit-shabbat-v1), helpers, spaced study (FSRS through fsrs.js),
    distractors, what to practise, progress, and the data files loaded after the first screen (LAZY) */
 import { askGloss, norm, plainGloss, stripPrefix } from './rules.js';
-import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
+import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, dayNum, dayRunsAt, fsrsState, gradeProg, joinTabs, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
-import { ctInit, quizItems } from './quiz.js';
-import { bankInit, dailyInit, xwcInit, xwOv } from './xw.js';
+import { ctInit, quizItems, restoreTq } from './quiz.js';
+import { bankInit, dailyInit, restoreXw, xwcInit, xwOv } from './xw.js';
 import { wdcInit } from './wordle.js';
-import { closeSheet, mirrorSoon, now, openSheet } from './settings.js';
-import { R } from './main.js';
+import { applyLook, closeSheet, mirrorSoon, now, openSheet } from './settings.js';
+import { R, layerOff, layerOn } from './main.js';
 
 /* the values that several modules change (they were plain variables of the one app.js) */
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.0.4';
+const VERSION = '2.0.6';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -78,16 +78,33 @@ const SCHEMA = 2;
    at is the moment of the last save */
 /* ev (1.13.2): when a favourite, a mistake or an edited gloss was added (+ms) or taken away (-ms), so the cloud merge knows a
    removal from an older copy (sync.js); older versions leave it out and merge as before */
-const S = { prog: {}, edits: {}, fav: {}, miss: {}, settings: { order: 'freq', newPerDay: 10, size: 'm' }, best: {}, onboarded: false, schemaVersion: SCHEMA, gen: 0, at: 0, ev: {} };
+/* tabs: written by a version that takes in what other tabs saved before it writes (joinTabs, core.js) */
+const S = { prog: {}, edits: {}, fav: {}, miss: {}, settings: { order: 'freq', newPerDay: 10, size: 'm' }, best: {}, onboarded: false, schemaVersion: SCHEMA, gen: 0, at: 0, ev: {}, tabs: 1 };
+/* the text of the saved state as this tab last read or wrote it: another text in its place was written by another open tab */
+let seen = null;
+const fresh0 = JSON.stringify(S);   /* a first visit, with nothing saved yet */
+function put() { const t = JSON.stringify(S); localStorage.setItem(KEY, t); seen = t; }
+/* takes in what another tab saved since. Nothing there, damaged text or blocked storage: this tab's state stays */
+function pullTabs() {
+  let text = null, t = null;
+  try { text = localStorage.getItem(KEY); if (text === null || text === seen) return false; t = JSON.parse(text); } catch (e) { return false; }
+  if (!t || typeof t !== 'object') return false;
+  const base = JSON.parse(seen || fresh0), m = joinTabs(base, S, t, SYNC && SYNC.mergeState);
+  for (const k in S) if (k in m && k !== '_cstat') S[k] = m[k];
+  seen = text; ver++; carryRenames(S, ALIASES);
+  /* the choices that live outside S too */
+  restoreSc(); restoreTq(); restoreXw(); applyLook();
+  return true;
+}
 function load() {
   try {
-    const text = localStorage.getItem(KEY);
+    const text = localStorage.getItem(KEY); seen = text;
     let raw = null;
     try { raw = JSON.parse(text || 'null'); }
     catch (e) {
       /* damaged text: kept aside once under KEY + '-bad' before the next save writes over it, so it can still be rescued */
       try { if (!localStorage.getItem(KEY + '-bad')) localStorage.setItem(KEY + '-bad', text); } catch (x) { /* storage full */ }
-      raw = null;
+      raw = seen = null;
     }
     if (raw && typeof raw === 'object') {
       S.prog = raw.prog || {}; S.edits = raw.edits || {}; S.best = raw.best || {}; S.fav = raw.fav || {}; S.miss = raw.miss || {}; S._cstat = raw.cstat || null;
@@ -111,7 +128,7 @@ function launchReset(had) {
     S.prog = {}; S.edits = {}; S.best = {}; S.fav = {}; S.miss = {}; S.ev = {};
     ['xwDays', 'wdDays', 'xwDaily', 'wdLast', 'arch', 'shieldSeen'].forEach(k => delete S.settings[k]);
     ['aramit-shabbat-xw', 'aramit-shabbat-wordle'].forEach(k => localStorage.removeItem(k));
-    localStorage.setItem(KEY, JSON.stringify(S));
+    put();
   }
   localStorage.setItem(RESET_KEY, RESET_AT);
 }
@@ -132,12 +149,12 @@ function migrate() {
   /* 1.7: the Leitner stages become FSRS states once, on every device. The stage and the day of the next review stay as
      they were (older versions and the screens keep reading them), so nothing is lost and no review moves */
   if ((S.schemaVersion || 1) < SCHEMA) { for (const k in S.prog) fsrsOf(S.prog[k]); S.schemaVersion = SCHEMA; changed = true; }
-  if (changed) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
+  if (changed) { try { put(); } catch (e) { /* ignore */ } }
 }
 let ver = 0; /* rises on every save: a panel drawn at an older value may show stale progress */
 /* in a private window or with storage blocked the app keeps working from memory, and says so once */
 let saveWarned = false;
-function save(quiet) { ver++; S.at = Date.now(); mirrorSoon(); if (!quiet && SYNC) SYNC.dirty(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (!saveWarned) { saveWarned = true; toast('לא ניתן לשמור במכשיר הזה (גלישה פרטית?). ההתקדמות תישמר רק עד סגירת הדף'); } } }
+function save(quiet) { ver++; S.at = Date.now(); mirrorSoon(); if (!quiet && SYNC) SYNC.dirty(); try { pullTabs(); put(); } catch (e) { if (!saveWarned) { saveWarned = true; toast('לא ניתן לשמור במכשיר הזה (גלישה פרטית?). ההתקדמות תישמר רק עד סגירת הדף'); } } }
 
 /* ---------- helpers ---------- */
 /* the four main screens live side by side on one rail, and each keeps what it shows until it needs redrawing.
@@ -242,7 +259,17 @@ function nkHtml(e) {
   if (Array.isArray(r)) return '<div class="nkways">' + nkInner(r) + '</div>';
   return e.cn || window.NIKUD ? '' : '<div class="nkways" data-nkways="' + e.i + '" hidden></div>';
 }
+/* four words to choose from, with their points (2.0.6, the daily study). A word with two readings that stands alone among words of one
+   reading would stand out, right or wrong, so until the answer it shows its first reading only */
+function nkFirst(e) { const r = nkRow(e); return Array.isArray(r) ? r[0][1] : nkText(e); }
+function vwOpts(opts, shown) {
+  const one = !shown && opts.filter(o => Array.isArray(nkRow(o))).length === 1;
+  return opts.map(o => !one || o.cn || !window.NIKUD ? vw(o) : esc(nkFirst(o)));
+}
 function fillNk() {
+  document.querySelectorAll('.opts').forEach(box => {   /* the points came after the question was drawn */
+    const els = [...box.querySelectorAll('.opt:not([disabled]) [data-nk]')]; if (!els.length) return;
+    vwOpts(els.map(el => D[+el.dataset.nk]), false).forEach((h, i) => { els[i].innerHTML = h; els[i].removeAttribute('data-nk'); }); });
   document.querySelectorAll('[data-nk]').forEach(el => { el.textContent = nkText(D[+el.dataset.nk]); el.removeAttribute('data-nk'); });
   document.querySelectorAll('[data-nkways]').forEach(el => { const r = nkRow(D[+el.dataset.nkways]); if (Array.isArray(r)) { el.innerHTML = nkInner(r); el.hidden = false; } el.removeAttribute('data-nkways'); });
 }
@@ -307,8 +334,8 @@ function dpHtml(id, daf, o) {
   const k = dpPkOf(daf, o, o.pk); if (o.skip && o.skipped) daf = Math.min(pkPages(k)[1], o.hi);
   /* o.none: nothing chosen yet (the first opening, before a swipe or a tap) */
   return '<div class="dpick' + (o.none ? ' none' : '') + '" id="' + id + '" data-pk="' + k + '" data-v="' + daf + '"' + (o.skipped ? ' data-skip="1"' : '') + '>' +
-    '<div class="dpcol"><span class="dplab">פרק</span><div class="dpwin"><div class="dpstrip" data-r="pk" role="listbox" aria-label="פרק">' + dpPereks(o).map(j => '<button class="dpi pk" data-v="' + j + '" aria-pressed="' + (!o.none && j === k) + '">' + ordPk(j) + '. ' + esc(PEREKS[j][0]) + '</button>').join('') + '</div></div></div>' +
-    '<div class="dpcol"><span class="dplab">דף</span><div class="dpwin"><div class="dpstrip" data-r="d" role="listbox" aria-label="דף">' + (o.none ? '<span class="dphint small muted">בחרו פרק</span>' : dpPagesHtml(k, daf, o, o.skipped)) + '</div></div></div></div>';
+    '<div class="dpcol"><span class="dplab">פרק</span><div class="dpwin"><div class="dpstrip" data-r="pk" role="group" aria-label="פרק">' + dpPereks(o).map(j => '<button class="dpi pk" data-v="' + j + '" aria-pressed="' + (!o.none && j === k) + '">' + ordPk(j) + '. ' + esc(PEREKS[j][0]) + '</button>').join('') + '</div></div></div>' +
+    '<div class="dpcol"><span class="dplab">דף</span><div class="dpwin"><div class="dpstrip" data-r="d" role="group" aria-label="דף">' + (o.none ? '<span class="dphint small muted">בחרו פרק</span>' : dpPagesHtml(k, daf, o, o.skipped)) + '</div></div></div></div>';
 }
 function dpBind(id, o) {
   const box = $(id); if (!box) return null;
@@ -376,12 +403,17 @@ function dpRangeBind(p, st, lo, hi, after) {
   const btn = $(p + '-sum'); if (!btn) return;
   btn.onclick = () => openDpModal(st, lo, hi, (d0, d1) => { st.d0 = d0; st.d1 = d1; const t = $(p + '-sumt'); if (t) t.innerHTML = dpSumText(d0, d1, lo, hi); after(); });
 }
+let dpOpen = false;
 function openDpModal(st, lo, hi, done) {
+  if (dpOpen) return; dpOpen = true;   /* a quick second tap opens no second window over the first */
   const tmp = { d0: st.d0, d1: Math.max(st.d1, st.d0) }; let step = 'from';
-  const m = document.createElement('div'); m.className = 'dpmodal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'בחירת דפים');
-  m.innerHTML = '<div class="dpm-panel"><div class="dpm-body"></div></div>'; document.body.appendChild(m);
+  const m = document.createElement('div'); m.className = 'dpmodal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'בחירת דפים');
+  m.innerHTML = '<div class="dpm-panel" tabindex="-1"><div class="dpm-body"></div></div>'; document.body.appendChild(m);
   const body = m.querySelector('.dpm-body');
-  const close = () => { m.classList.remove('on'); setTimeout(() => m.remove(), 200); document.removeEventListener('keydown', onKey); };
+  /* over a sheet or a screen: what is behind takes no key, and "חזרה" of the browser closes only this window (main.js) */
+  const off = behind(m), shut = () => { dpOpen = false; m.classList.remove('on'); setTimeout(() => m.remove(), 200); document.removeEventListener('keydown', onKey); off(); };
+  const close = () => { shut(); layerOff(); };
+  layerOn(shut);
   const onKey = ev => { if (ev.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   m.addEventListener('click', ev => { if (ev.target === m) close(); });
@@ -402,8 +434,24 @@ function openDpModal(st, lo, hi, done) {
       $('dpm-done').onclick = () => { close(); done(tmp.d0, tmp.d1); };
     }
     $('dpm-cancel').onclick = close;
+    m.querySelector('.dpm-panel').focus({ preventScroll: true });
   };
   draw(); requestAnimationFrame(() => m.classList.add('on'));
+}
+/* a phone on its side: the board stands beside its keyboard, and the head and the tab bar step aside (style.css, the same words) */
+const SIDE = window.matchMedia ? window.matchMedia('(orientation:landscape) and (max-height:500px)') : { matches: false };
+function sideways() { return SIDE.matches; }
+/* a window over the page (a sheet, the page picker): everything behind it is out of reach of the keyboard and of a screen
+   reader until it closes, and then the focus goes back to what opened it. Returns the function that ends it */
+function behind(win) {
+  const host = win.closest('body > *') || win, was = document.activeElement, id = was && was.id;
+  const set = [...document.querySelectorAll('#app, #tabs, #sheet-host')].filter(el => el !== host && !el.contains(win) && !el.hasAttribute('inert'));
+  set.forEach(el => el.setAttribute('inert', ''));
+  return () => {
+    set.forEach(el => el.removeAttribute('inert'));
+    const to = was && was.isConnected ? was : id ? document.getElementById(id) : null;
+    if (to && to !== document.body && !/^(INPUT|TEXTAREA|SELECT)$/.test(to.tagName)) to.focus({ preventScroll: true });
+  };
 }
 /* with no-break spaces, so "דף ב ע"א" never splits over two lines */
 function dafName(a) { return 'דף\u00a0' + hebNum(dafNum(a)) + (a % 2 ? '\u00a0ע"ב' : '\u00a0ע"א'); }
@@ -430,6 +478,12 @@ function bindFit(el) {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitText(el));
 }
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2200); }
+/* a card just turned: for a moment no tap counts (main.js), so the second tap of a double tap on "כבר מכיר" never falls on the
+   next word, which the learner has not seen yet. The browser tests tap faster than a hand: under ?test only with &taps */
+const TURN = 300, TURN_ON = !/[?&]test\b/.test(location.search) || /[?&]taps\b/.test(location.search);
+let turnAt = -1e9;
+function turned() { turnAt = performance.now(); }
+function turning() { return TURN_ON && performance.now() - turnAt < TURN; }
 let timers = [];
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
 
@@ -562,11 +616,13 @@ function makeCQuestion(c, tough, pool) {
   take(shuffle(CN));
   return { e: c, rev: !!tough && Math.random() < 0.5, opts: shuffle([c].concat(out)) };
 }
-function optionsHtml(q, shown, picked) {
+/* nk: the words to choose from stand with their vowel points (the daily study) */
+function optionsHtml(q, shown, picked, nk) {
+  const vws = nk && q.rev && !q.e.cn ? vwOpts(q.opts, shown) : null;
   return '<div class="opts">' + q.opts.map((o, i) => {
     let cls = 'opt' + (q.rev ? ' aram' : '') + (q.e.cn && !q.rev ? ' long' : '');
     if (shown) { if (o === q.e) cls += ' right'; else if (picked === i) cls += ' wrong'; }
-    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(q.rev ? o.w : askOf(o, getGlossForMode(o, q.gmode || 'quiz'), true)) + '</button>';
+    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + (vws ? vws[i] : esc(q.rev ? o.w : askOf(o, getGlossForMode(o, q.gmode || 'quiz'), true))) + '</button>';
   }).join('') + '</div>';
 }
 /* the meaning asked about on a turned card or a four-answer question (word to recall): as large as a word when it is
@@ -728,7 +784,7 @@ function scopeHtml(noKind, compact, kindOverride) {
     sub += '<div class="field"><span class="label">אילו מילים</span><div class="seg" id="sc-wm"><button data-v="any" aria-pressed="' + (SC.wmode !== 'first') + '">כל מה שמופיע שם</button><button data-v="first" aria-pressed="' + (SC.wmode === 'first') + '">רק מה שמופיע שם לראשונה</button></div></div>';
   if (compact) return '<div class="seg grid2 qby" id="sc-by">' + bys.map(b => '<button data-v="' + b[0] + '" aria-pressed="' + (SC.by === b[0]) + '">' + b[1] + '</button>').join('') + '</div>' +
     (sub ? '<div class="qsub">' + sub + '</div>' : '') + '<p class="qcount" id="sc-count">' + countLabel(items, kind) + '</p>';
-  return '<div class="field"><span class="label">מה לתרגל</span>' +
+  return '<div class="field">' +
     (CN.length && !noKind ? '<div class="seg" id="sc-kind">' + ['words', 'concepts', 'both'].map(k => '<button data-v="' + k + '" aria-pressed="' + (SC.kind === k) + '">' + (k === 'both' ? 'שניהם' : KINDS[k]) + '</button>').join('') + '</div>' : '') +
     '<div class="pkpick" id="sc-by">' + bys.map(b => '<button class="chip" data-v="' + b[0] + '" aria-pressed="' + (SC.by === b[0]) + '">' + b[1] + '</button>').join('') + '</div>' + sub +
     '<p class="small strong" id="sc-count">' + countLabel(items) + '.</p></div>';
@@ -771,9 +827,9 @@ function openProgress() {
   const pkRows = list => PEREKS.map((pk, k) => { const l = list.filter(e => e.pk === k); return l.length ? row(ordPk(k) + '. ' + pk[0], l) : ''; }).join('');
   openSheet('<div class="row between"><h2>התקדמות</h2><button class="link" id="pg-close">סגירה</button></div>' +
     '<p class="small muted">ערך נחשב ידוע כשהגיע לשלב 4 מתוך 6 בלוח החזרות' + (studyMode() === 'mcq' ? '' : ' (ולפחות פעם אחת בדרך נזכרת בו בעצמך, בכרטיס שהופכים)') + ', או כשסומן כידוע.</p>' +
-    row('מילים וביטויים', D) + (CN.length ? row('מושגים', CN) : '') +
+    row('מילים וביטויים', D.filter(studyOk)) + (CN.length ? row('מושגים', CN) : '') +
     (CN.length ? '<h3>מושגים לפי נושא</h3>' + TOPICS.map((t, k) => row(t, CN.filter(c => c.t === k))).join('') + '<h3>מושגים לפי פרק</h3>' + pkRows(CN) : '') +
-    '<h3>מילים וביטויים לפי פרק</h3><p class="small muted">כל מילה נספרת בפרק שבו היא מופיעה לראשונה.</p>' + pkRows(D));
+    '<h3>מילים וביטויים לפי פרק</h3><p class="small muted">כל מילה נספרת בפרק שבו היא מופיעה לראשונה.</p>' + pkRows(D.filter(studyOk)));
   $('pg-close').onclick = closeSheet;
 }
 /* a script loaded on demand, once: the same promise for every caller. A failure (offline before the file was cached) is
@@ -798,11 +854,11 @@ function loadScript(src, prio) {
    for the Wordle or the daily board.
    A screen that needs a file not yet in shows "טוען..." and draws itself when it arrives. need() can be called from
    anywhere: one promise per file, and the file's own set-up runs once */
-const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', xwcInit], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null], nikud: ['nikud.js', null] };
+const LAZY = { occ: ['occ.js', occInit], bank: ['bank.js', bankInit], xwclues: ['xwclues.js', xwcInit], daily: ['daily-boards.js', dailyInit], wdclues: ['wdclues.js', wdcInit], content: ['content.js', ctInit], examples: ['examples.js', null], nikud: ['nikud.js', null], prep: ['prep.js', null] };
 /* WDN the Wordle (its word list and hints), XWD a daily or archived crossword board, XWN the personal crossword (all four) */
 const LAZY_IN = new Set(), WDN = ['daily', 'wdclues'], XWD = ['bank', 'xwclues', 'daily'], XWN = ['bank', 'xwclues', 'daily', 'wdclues'];
 /* a file already in the page (an older index.html still in a cache, or a test that put it there) counts as loaded */
-const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', daily: 'DAILY', wdclues: 'WD_CLUES', content: 'CQ', examples: 'EXAMPLES', nikud: 'NIKUD' };
+const LAZY_GLOBAL = { occ: 'OCC', bank: 'BANK', xwclues: 'XW_CLUES', daily: 'DAILY', wdclues: 'WD_CLUES', content: 'CQ', examples: 'EXAMPLES', nikud: 'NIKUD', prep: 'PREP' };
 function lazyHas(names) { return names.every(n => LAZY_IN.has(n)); }
 function lazyMark(n) {
   if (LAZY_IN.has(n)) return;
@@ -820,4 +876,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { askOf, bindFit, fitText, nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };
+export { askOf, behind, bindFit, fitText, nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, openDpModal, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, sideways, optionsHtml, ordPk, pickDistinct, pullTabs, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, turned, turning, ver, sfLink, sfPage };

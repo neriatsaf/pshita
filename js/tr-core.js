@@ -161,6 +161,17 @@ function trWords(tokens, ix, G, own) {
   }
   return out;
 }
+/* ד before the name of a sage is "של" ("והא דרב": וזו של רב), and "ש" when what he does stands after his name ("דרבי מאיר סבר"). After "לפני" it says nothing ("קמיה דרב הונא"),
+   and a name with a father's name stays whole ("רב אחא בריה דרבא"). The name itself stays as it is (plain) */
+const SAGE = /^([וכ]?)ד(רבי|רב|רבנ|ריש|מר|רבא|רבה|רבינא|אביי|שמואל|עולא|לוי|זעירי)$/, SAGE_FULL = /^(?:רבי|רב|רבנ|ריש|מר)$/,
+  SAGE_DOES = /^(?:אמר|קאמר|סבר|אזיל|רמי|הוה|הוא|הוו|אית|לית|לא|נמי|מתני|תני|בעי|שרי|אסר|פטר|מחייב|מתיר|מטמא|מטהר|אומר|עביד|איקלע|שמעיה|עבד|אתא|סליק|שקיל|יתיב|חזייה|אשכחיה)$/;
+const trSage = (us, tokens) => us.map(u => {
+  const m = (u.plain || u.heb) && !u.own && !u.he && !u.verse && u.len === 1 && SAGE.exec(tokens[u.k].n), N = i => (tokens[i] || { n: '' }).n, was = N(u.k - 1); if (!m || /^(?:בריה|ברה|ברתיה|אחוה|אבוה)$/.test(was)) return u;
+  let k = u.k + 1; if (SAGE_FULL.test(m[2]) && !SAGE_DOES.test(N(k))) k++;
+  while (/^(?:בר|בנ|בריה)$/.test(N(k))) k += SAGE_FULL.test(N(k + 1).replace(/^ד(?=ר)/, '')) ? 3 : 2;
+  const of = /^(?:[אלמ]?קמ(?:יה|י)|[ל]?גביה)$/.test(was) || was === 'הא' && N(u.k - 2) === 'כי' ? '' : was === 'מכלל' || was === 'שמע' && N(u.k - 2) === 'תא' || !/(?:.יה|אליבא|^לדבריו|^טעמא)$/.test(was) && SAGE_DOES.test(N(k)) ? 'ש' : 'של ';
+  return Object.assign({}, u, { plain: true, he: { '': '', 'ו': 'ו', 'כ': 'כמו ' }[m[1]] + of + trShort(u.t).replace(/^[וכ]?ד/, '') });
+});
 /* the terms (an index of trIndex over expressions and concepts) that are the whole text or stand inside it, also after prefix
    letters: [{ i, k the first word, len }], the longest first; one that lies inside a longer one is left out */
 function trTerms(tokens, ix) {
@@ -380,8 +391,29 @@ function gemSpans(ix, f) {
 /* two parts of the Gemara with nothing but a comma between them are one, since the translation may be of both ("{מאן דיזיף שבתא}, {פרעיה שבתא}
    [מי שלווה לשבת, השבת פורעת לו]"), marked where the second begins */
 const biurJoin = t => t.replace(/\}(, *)\{([^{}]*)/g, (m, c, b) => { if (b.includes('~')) return c + b; const k = b.search(/\S/) + (BIUR_HEAD.get(b.trim()) || 0); return c + b.slice(0, k) + '~' + b.slice(k); });
+/* slips of the printed text, set right as the letters go, never the wording: a last letter that stands apart ("חשודי ם"), a word that lost its ending beside the same words that have it
+   (60b: "יש התכנסות", "יש התכנסו"), and a bracket that is not opened or stands the wrong way ("{האי קרא} פסוק זה]", "{אמרי} ]אמרו[") */
+const biurMend = t => t.replace(/([א-ת]) ([םןךףץ])(?![א-ת"'׳״])/g, '$1$2').replace('[יש התכנסו]', '[יש התכנסות]').replace(/\} ?\]([^{}[\]]+)\[/g, '} [$1]')
+  .replace(/\}( *)\(?([^{}[\]()]{2,90})\]/g, (m, sp, x, at) => t.lastIndexOf('[', at) > t.lastIndexOf(']', at) ? m : '}' + (sp || ' ') + '[' + x + ']');
 function biurParts(t) {
-  return biurJoin(String(t)).split(/(\{[^{}]*\})/).map(x => /^\{[^{}]*\}$/.test(x) ? { g: true, t: x.slice(1, -1) } : { g: false, t: x.replace(/[{}]/g, '') }).filter(p => p.t);
+  return biurBare(biurJoin(biurMend(String(t))).split(/(\{[^{}]*\})/).map(x => /^\{[^{}]*\}$/.test(x) ? { g: true, t: x.slice(1, -1) } : { g: false, t: x.replace(/[{}]/g, '') }).filter(p => p.t));
+}
+/* a translation that lost both its brackets would be told beside its words ("{תנו רבנן} שנו חכמים בברייתא", 147b): when the words after a part of the Gemara are just what the box knows
+   its last words to mean, they are its translation */
+function biurBare(parts) {
+  if (KNOW) parts.forEach((p, k) => {
+    const y = parts[k + 1]; if (!p.g || !y || y.g || !/^ +[א-ת]/.test(y.t) || /[.,:;?!"]\s*$/.test(p.t)) return;
+    const toks = [...p.t.matchAll(/[א-ת][א-ת"'״׳]*/g)].flatMap(m => trTokens(m[0]).map(x => Object.assign(x, { at: m.index }))); if (!toks.length) return;
+    const H = heWords((/^[^.,:;?!()[\]]*/.exec(y.t) || [''])[0]).slice(0, 8), us = KNOW(toks); let n = toks.length, best = null;
+    for (let i = us.length - 1; i >= 0 && i > us.length - 5; i--) {
+      n -= us[i].len; if (us[i].heb || !us[i].he.length) break;
+      const pl = trPlace(us.slice(i).map(u => u.he), H); if (pl.every((x, j) => x && us[i + j].he.some(h => heWords(h).map(trNorm).join(' ') === H.slice(...x).map(trNorm).join(' ').replace(/^ה(?=...)/, h[0] === 'ה' ? 'ה' : '')) && x[0] - (j ? pl[j - 1][1] : 0) < (j ? 2 : 1)) && H.slice(0, pl[pl.length - 1][1]).some(w => !HE_THIN.has(trNorm(w)) && w.length > 2)) best = { at: toks[n].at, z: pl[pl.length - 1][1] };
+    }
+    if (!best || p.t.slice(best.at).replace(/[^א-ת]/g, '') === H.slice(0, best.z).join('').replace(/[^א-ת]/g, '')) return;
+    let e = 0; for (let j = 0; j < best.z; j++) e = y.t.indexOf(H[j], e) + H[j].length;
+    if (best.at && !p.t.includes('~', best.at)) p.t = p.t.slice(0, best.at) + '~' + p.t.slice(best.at); y.t = ' [' + y.t.slice(0, e).trim() + ']' + y.t.slice(e);
+  });
+  return parts;
 }
 /* ---------- Hebrew verses ----------
    A verse that the Gemara quotes is Hebrew, and its words are not read as Aramaic: "ויראת שדי יעזוב" (63b) has a name of God, and not "זרוק".
@@ -445,16 +477,18 @@ function trAlign(q, g, eq) {
    The words of the Gemara in the commentary are matched to the segment in order, so an abbreviation or a changed spelling
    does not move the cut; when an end is not found, the cut goes on to the nearest word that is */
 function biurCut(src, biur, i0, i1) {
-  const all = verseMark(biurParts(biur)), S = trTokens(src).map(x => trKey(x.n)), end = { p: all.length - 1, c: all.length ? all[all.length - 1].t.length : 0 }, whole = { parts: all, a: { p: 0, c: 0 }, z: end, pre: '', before: false, after: false, more: null };
-  if (i0 <= 0 && i1 >= S.length - 1) return whole;
+  const all = verseMark(biurParts(biur)), SRC = trTokens(src), S = SRC.map(x => trKey(x.n)), end = { p: all.length - 1, c: all.length ? all[all.length - 1].t.length : 0 }, whole = { parts: all, a: { p: 0, c: 0 }, z: end, pre: '', before: false, after: false, more: null };
   /* the words of the Gemara in the commentary, with the part and the place in it, and whether a translation holds them */
   const G = [];
   all.forEach((p, k) => {
     if (!p.g) return;
     const br = all[k + 1] && !all[k + 1].g && BR_AFTER.exec(all[k + 1].t), from = br ? biurAt(p.t, br[2]) : Infinity;
-    for (const m of p.t.matchAll(/[א-ת][א-ת"'״׳]*/g)) trTokens(m[0]).forEach(x => G.push({ k: trKey(x.n), p: k, b: m.index, e: m.index + m[0].length, br: m.index >= from }));
+    for (const m of p.t.matchAll(/[א-ת][א-ת"'״׳]*/g)) trTokens(m[0]).forEach(x => G.push({ n: x.n, k: trKey(x.n), p: k, b: m.index, e: m.index + m[0].length, br: m.index >= from }));
   });
   const m = G.length, to = trAlign(S, G, (x, y) => x === y.k);
+  /* lost: the letters before the first word of a part that the commentary says in words of its own ("דכמה": שכל {כמה}, "כבית": כ{בית}), for litParts */
+  to.forEach((j, i) => { const w = G[j], n = SRC[i].n; if (w && (!j || G[j - 1].p !== w.p) && n.length > w.n.length && n.endsWith(w.n) && /^[ודלבכמהשא]{1,3}$/.test(n.slice(0, -w.n.length))) all[w.p].lost = n.slice(0, -w.n.length); });
+  if (i0 <= 0 && i1 >= S.length - 1) return whole;
   let x = -1, y = -1;
   for (let i = i0; i <= i1; i++) if (to[i] >= 0) { if (x < 0) x = to[i]; y = to[i]; }
   if (x < 0) return whole;
@@ -486,7 +520,7 @@ function biurCut(src, biur, i0, i1) {
   for (let k = a.p; k <= z.p; k++) {
     const from = k === a.p ? a.c : 0, t = all[k].t.slice(from, k === z.p ? z.c : undefined); if (!t) continue;
     const p = { g: all[k].g, t }, u = p.g ? G.slice(x, y + 1).filter(w => w.p === k) : [], v = u.filter(w => w.b >= G[x0].b && w.p === G[x0].p || w.p > G[x0].p).filter(w => w.p < G[y0].p || w.p === G[y0].p && w.e <= G[y0].e);
-    if (all[k].v) p.v = all[k].v;
+    if (all[k].v) p.v = all[k].v; if (all[k].lost && !/[א-ת]/.test(all[k].t.slice(0, from))) p.lost = all[k].lost;
     if (v.length < u.length) p.on = v.length ? [v[0].b - from, v[v.length - 1].e - from] : [0, 0];
     parts.push(p);
   }
@@ -515,7 +549,11 @@ const BIUR_HEAD = new Map([
    before them when the translation is much longer than its words */
 function biurAt(g, he) {
   const at = biurMark(g, he); if (!KNOW) return at;
-  const key = g + '|' + he; let k = AT.get(key); if (k === undefined) { if (AT.size > 4000) AT.clear(); AT.set(key, k = biurHead(g, he, at)); }
+  const key = g + '|' + he; let k = AT.get(key); if (k === undefined) { if (AT.size > 4000) AT.clear(); k = biurHead(g, he, at);
+    /* קא belongs to the verb after it ("~דקא בעי" [שרוצה]) */
+    const now = k < at && /(?:^|\s)([וד]?קא\s+)$/.exec(g.slice(0, k)); if (now) k -= now[1].length;
+    /* and so does הוה, when the translation tells it in the time of the verb ("לא הוה ~ידענא" [ידעתי], 63a) */
+    const was = /(?:^|\s)(הוה\s+)$/.exec(g.slice(0, k)); if (was && /^(?:[ושהכ]{0,2}[א-ת]{2,}תי(?![א-ת])|נתנ|נתן)/.test(he.trim())) k -= was[1].length; AT.set(key, k); }
   return k;
 }
 /* the marks of the source are sometimes in the wrong place, and the words then stand twice in the running text ("{מאן דיזיף שבתא, ~פרעיה שבתא}
@@ -524,9 +562,11 @@ function biurAt(g, he) {
 let KNOW = null; const AT = new Map();
 function trKnow(read) { KNOW = read; AT.clear(); }
 /* a few words that read as Hebrew too, with what they are in Aramaic, and the ways to say no */
-const HEAD_TOO = { 'בר': ['בן', 'חוץ'], 'שב': ['שבע'], 'יהי': ['יהיה'], 'לא': ['אל', 'אין', 'אינו', 'אינה', 'אינם', 'איננו', 'אינך', 'איני'], 'גמור': ['ולמד', 'למד', 'תלמד'], 'כרבי': ['חורשים'], 'בריה': ['בנו', 'בנה'], 'תמצא': ['תרצה'], 'משני': ['מתרץ', 'עונה'], 'עבדו': ['עשו'] };
+const HEAD_TOO = { 'בר': ['בן', 'חוץ'], 'שב': ['שבע'], 'יהי': ['יהיה'], 'לא': ['אל', 'אין', 'אינו', 'אינה', 'אינם', 'איננו', 'אינך', 'איני'], 'גמור': ['ולמד', 'למד', 'תלמד'], 'כרבי': ['חורשים'], 'בריה': ['בנו', 'בנה'], 'תמצא': ['תרצה'], 'משני': ['מתרץ', 'עונה'], 'עבדו': ['עשו'],
+  'דדייר': ['דר'], 'דדיירי': ['חיים'], 'והאי': ['ואדם'], 'דשקיל': ['שיטול'],
+  'ולא': ['ואל', 'ואין', 'ואינו', 'ואינה', 'ואינם', 'ואיני'], 'דלא': ['שאין', 'שאינו', 'שאינה', 'שאינם', 'שאיני', 'שלא'], 'היכא': ['מקום'], 'על': ['נכנס'], 'דלאו': ['שאין', 'שאינו', 'שאינה', 'שלא'] };
 /* Aramaic, though no list has them, and a verb that stands twice ("חסורי מיחסרא", "נגודי נמי מנגדינן") and is told once */
-const HEAD_NOT = new Set(['כבי', 'בהדינ', 'בהדא', 'מיזל']);
+const HEAD_NOT = new Set(['כבי', 'בהדינ', 'בהדא', 'מיזל', 'לדידי']);
 const heDouble = (a, b) => {
   const roots = (x, off) => { const p = x.replace(/[אהוי]/g, '').replace(/^[דק](?=..)/, ''); return [p, p.replace(off, '')].filter(y => y.length > 1); }, q = roots(b, /^[מנת]/);
   return roots(a, /^[מל]/).some(x => q.some(y => x === y || x.length > 2 && y.startsWith(x) && y.length < x.length + 3));
@@ -535,7 +575,8 @@ function biurHead(g, he, at) {
   const H = heWords(he.replace(/\([^)]*\)/g, ' ')); if (!H.length || H.length > 40) return at;
   const toks = []; for (const m of g.matchAll(/[א-ת][א-ת"'״׳]*/g)) for (const x of trTokens(m[0])) toks.push(Object.assign(x, { at: m.index }));
   const cut = toks.findIndex(x => x.at >= at); if (cut < 0) return at;
-  const units = l => { let k = 0; return KNOW(l).map(u => { const o = Object.assign({ x: l[k] }, u); k += u.len; return o; }); };
+  /* an expression whose own translation is not there is read word by word ("זיל הכא": [תלך לכאן], 91a; "ליה לבריה": [את בנו], 154b) */
+  const units = l => { let k = 0; return KNOW(l).flatMap(u => { const ws = l.slice(k, k += u.len), o = Object.assign({ x: ws[0] }, u); if (u.len < 2 || trPlace([u.he], H)[0]) return o; const one = ws.map(x => Object.assign({ x }, KNOW([x])[0])); return trPlace(one.map(v => v.he.concat(HEAD_TOO[v.x.n] || [])), H).some(Boolean) ? one : o; }); };
   const of = l => l.map(u => (u.he.length ? u.he : [u.t]).concat(u.heb || u.len > 1 ? [] : H.filter(h => trKin(u.x.n, h)), HEAD_TOO[u.x.n] || [])), said = w => !HE_THIN.has(trNorm(w));
   /* the mark stands inside an expression that says just this ("האי ~מאן" [מי]) */
   for (let b = 1; b < 3 && b <= cut; b++) { const u = units(toks.slice(cut - b))[0]; if (u && u.len > b && !units(toks.slice(cut - b, cut)).some(v => v.heb || !v.he.length) && u.he.some(h => heWords(h).map(trNorm).join(' ') === H.map(trNorm).join(' '))) return toks[cut - b].at; }
@@ -543,7 +584,15 @@ function biurHead(g, he, at) {
   /* the first word that is told may stand later as well ("שתלי" is "שותל" and not "ששתלו"): what is before its last place is not its own */
   let start = first < 0 ? H.length : put[first][0];
   if (first >= 0) { const next = put.slice(first + 1).find(Boolean), c = of([tail[first]])[0].map(heWords); for (let k = (next ? next[0] : H.length) - 1; k > start; k--) if (c.some(ws => ws.length && k + ws.length <= (next ? next[0] : H.length) && ws.every((w, j) => heSame(w, H[k + j])))) start = k; }
+  /* and all of them together ("איכא שיעורא, וזיל הכא, ~איכא שיעורא" [יש שיעור..., ואם תלך לכאן..., יש שיעור]) */
+  if (first >= 0) { const c = of(tail), n = put.filter(Boolean).length; if (n > 1) for (let k = H.length - 1; k > start; k--) { const p = trPlace(c, H.slice(k)); if (p[first] && !p[first][0] && p.filter(Boolean).length === n) { start = k; break; } } }
   const lead = H.slice(0, start);
+  /* a translation of a word or two is not of a whole sentence: it stands for its own word ("כלה מזנה בתוך חופתה. אמר רב מרי ~ברה" [בנה], 88b), or for the last one, after Hebrew
+     words ("ושבעה ~כופרי" [מיני זפת], 67a) */
+  if (!cut && !g.includes('~') && H.length < 4) {
+    if (first > 0 && put.filter(Boolean).length === 1 && toks.length > 3 * H.length + 3 && first === tail.length - 1) return tail[first].x.at;
+    const l = tail[tail.length - 1]; if (first < 0 && tail.length > 1 && !l.heb && tail.slice(0, -1).every(u => u.heb && said(u.t) && !H.some(h => trKin(u.x.n, h)))) return l.x.at;
+  }
   /* 1. words of the translation before its first word that is told belong to the words before the mark */
   if (cut && lead.some(said)) {
     const head = units(toks.slice(0, cut)), end = u => u.x.at + g.slice(u.x.at).search(/[^א-ת"'״׳]|$/), way = of(head).map((c, i) => {
@@ -570,10 +619,17 @@ function biurHead(g, he, at) {
   if (first >= 0 && !H.slice(0, put[first][0]).some(said)) {
     if (/^[ודשכ]?לא$/.test(tail[0].x.n) && HE_NOT.test(trNorm(H[put[first][0]]))) return at; /* "לא ~סבר לה מר" [אין אדוני סבור]: the expression was learned with its negation */
     const one = tail[0].len > 1 ? toks.slice(cut, cut + tail[0].len).flatMap(x => units([x])).concat(tail.slice(1)) : tail, was = one === tail ? put : trPlace(of(one), H), f = was.findIndex(Boolean);
-    let i = 0; while (i < f && !HEAD_NOT.has(one[i].x.n) && !one.slice(i + 1).some(u => heDouble(one[i].x.n, u.x.n)) && (one[i].heb || (one[i].he.length ? one[i].he.some(h => heSame(h, one[i].t)) : !trOdd(one[i].x.n) && !H.some(h => trKin(one[i].x.n, h))))) i++;
-    if (f > 0 && i === f && one.slice(0, f).some(u => said(u.t)) && !H.slice(0, was[f][0]).some(said)) return one[f].x.at;
-    /* and an Aramaic one too, when every word of the translation is told by the words after it ("אסמכתא לא קניא" [אינה קונה]) */
-    if (f > 0 && one.slice(0, f).every(u => u.x.n.length > 3 && u.he.length && !/(האי|ההוא|ההיא|הני|הנהו|הנכ|הינו|היינו|צורבא)$/.test(u.x.n) && !HEAD_NOT.has(u.x.n) && !THIN.has(u.x.n)) && !H.some((w, k) => said(w) && !was.some(p => p && k >= p[0] && k < p[1])) && one.slice(0, f).every(u => !H.some(h => trKin(u.x.n, h)) && !one.slice(f).some(v => heDouble(u.x.n, v.x.n)))) return one[f].x.at;
+    const same = (u, i) => !HEAD_NOT.has(u.x.n) && !one.slice(i + 1).some(v => heDouble(u.x.n, v.x.n)) && (u.heb || (u.he.length ? u.he.some(h => heSame(h, u.t)) : !trOdd(u.x.n) && !H.some(h => trKin(u.x.n, h))));
+    /* a small word between them and the translation goes with it ("משפשף ~ליה לבריה" [את בנו]) */
+    let e = f; while (e > 1 && /^(?:ליה|להו?|להנ|לי|לכ)$/.test(one[e - 1].x.n)) e--;
+    let i = 0; while (i < e && same(one[i], i)) i++;
+    if (e > 0 && i === e && one.slice(0, e).some(u => said(u.t)) && !H.slice(0, was[f][0]).some(said)) return one[e].x.at;
+    /* and an Aramaic one too, when every word of the translation is told by the words after it ("אסמכתא לא קניא" [אינה קונה], "התם כל ~היכא דמנח ליה" [מקום שהוא מניח אותו, את
+       החפץ]); what stands after a comma explains */
+    const there = n => /^[ודל]?(התמ|הכא|השתא)$/.test(n), other = u => (u.x.n.length > 3 || there(u.x.n)) && u.he.length && !/(האי|ההוא|ההיא|הני|הנהו|הנכ|הינו|היינו|צורבא)$/.test(u.x.n) && !HEAD_NOT.has(u.x.n) && (!THIN.has(u.x.n) || there(u.x.n)) && !H.some(h => trKin(u.x.n, h)) && !one.slice(f).some(v => heDouble(u.x.n, v.x.n));
+    if (tail.slice(0, first).some(u => u.he.length && !u.heb && trPlace([u.he], H)[0])) return at;
+    const last = Math.max(...was.map(p => p ? p[1] : 0)), end = H.stop[last - 1] ? last : H.length;
+    if (f > 0 && one.slice(0, f).every((u, k) => other(u) || same(u, k)) && !H.slice(0, end).some((w, k) => said(w) && !HE_BEFORE.has(trNorm(w)) && !was.some(p => p && k >= p[0] && k < p[1]))) return one[f].x.at;
   }
   return at;
 }
@@ -600,15 +656,15 @@ function heTwice(before, he) {
   return HE_TWICE[m[1]] ? HE_TWICE[m[1]].test(w) : !(HE_OWN[m[1]] || '').split(' ').includes(w);
 }
 /* the commentary as a running Hebrew text: words of the Gemara that have a translation in brackets give way to it.
-   [{ t, g: true for the Gemara or its translation, false for the explanation, on: whether it stands between a and z, the ends of a cut (biurCut) }] */
+   [{ t, g: true for the Gemara or its translation (he: true), false for the explanation, v: the verses in words that stay, on: whether it stands between a and z, the ends of a cut (biurCut) }] */
 function biurFlow(parts, a, z) {
-  const out = [], put = (t, g, on) => { t = t.replace(/~/g, ''); if (t) out.push(a ? { t, g, on } : { t, g }); };
+  const out = [], put = (t, g, on, x) => { t = t.replace(g ? /[~[\]]/g : /~/g, ''); if (t) out.push(Object.assign(a ? { t, g, on } : { t, g }, x)); };
   const past = (p, c, e) => p > e.p || p === e.p && c >= e.c;
   /* the piece t that begins at letter c of part p, taken apart where the cut begins or ends */
   const push = (t, g, p, c) => {
-    if (!a) return put(t, g);
+    const x = g && parts[p].v ? { v: parts[p].v } : null; if (!a) return put(t, g, undefined, x);
     const cuts = [0, t.length]; for (const e of [a, z]) if (e.p === p && e.c > c && e.c < c + t.length) cuts.push(e.c - c);
-    cuts.sort((x, y) => x - y).forEach((x, k) => k && put(t.slice(cuts[k - 1], x).replace(g ? /$^/ : /[[\]]/g, ''), g, past(p, c + cuts[k - 1], a) && !past(p, c + cuts[k - 1], z)));
+    cuts.sort((x, y) => x - y).forEach((x, k) => k && put(t.slice(cuts[k - 1], x).replace(g ? /$^/ : /[[\]]/g, ''), g, past(p, c + cuts[k - 1], a) && !past(p, c + cuts[k - 1], z), x));
   };
   parts.forEach((p, k) => {
     const next = parts[k + 1], prev = parts[k - 1];
@@ -617,7 +673,7 @@ function biurFlow(parts, a, z) {
     if (m) {
       const on = !!a && past(k, m[1].length, a) && !past(k, m[1].length, z), mark = m[1].trim() || (/[.,:;?!]+$/.exec(prev.t.trim()) || [''])[0];
       const last = out[out.length - 1]; if (last && !last.g && heTwice(last.t, m[2].replace(/~/g, ''))) { last.t = last.t.slice(0, -1); if (!last.t) out.pop(); }
-      put(m[2], true, on); c = m[0].length; t = t.slice(c); put(/^\s*[.,:;?!]/.test(t) ? '' : mark, true, on);
+      put(m[2], true, on, { he: true }); c = m[0].length; t = t.slice(c); put(/^\s*[.,:;?!]/.test(t) ? '' : mark, true, on, { he: true });
     }
     if (a) push(t, false, k, c); else put(t.replace(/[[\]]/g, ''), false);
   });
@@ -924,10 +980,29 @@ const LIT_OWN = /^[ושהבלכמ]{0,2}(?:עצמו|שלו|ממנו|אותו|אב
    replaced by it, and without the explanation: [{ t, he: true for a translation }] */
 /* the short words with which the commentary joins the words of the Gemara are part of the sentence ("רגיל היה בפיו של אביי", "מה יש בו") */
 const LIT_JOIN = /^(?:(?:של|את|כי|אם|או|הוא|היא|היה|היו|היתה|הם|הן|שהוא|שהיא|שהם|שהן|שהיה|שהיו|שהיתה|על|אל|יש|שיש|של מסכת|שנולד|(?:שעת )?מזל)(?: [השב])?|[ושהבלכמ]|כש|שה)$/;
+/* a letter that the Gemara has before a word and the commentary says in its own words before it ("דכמה": "ובכל זאת שכל {כמה}"; "לאדא": "רב יהודה אל {אדא}"; "דתערובת":
+   "שהאיסור ב{תערובת}"): what of those words says it, { t, glue: it is written together with the next word }, or null. rest: the words of the commentary, p: the
+   part of the Gemara after them (lost, biurCut), next: the part after it, he: the translation that stands before the words */
+const LEAD_AND = heSet('ואולם וכן ואילו ואף וגם ואם ועוד וכי ואפילו והרי ואין ולא ואז ואל ואת ועל ועם והוא והיא והם');
+const LEAD_ON = { ל: /^(?:אל|את|עד|על|לגבי|ל[א-ת]{2,})$/, ב: /^(?:עם|לגבי|ב[א-ת]{2,})$/, כ: /^(?:ו?כפי|ו?כמו|ו?כ[א-ת]{3,})$/, מ: /^(?:מן|מאת|מ[א-ת]{3,})$/, א: /^(?:על|אל|לגבי|ב[א-ת]{2,}|ל[א-ת]{2,})$/, ש: /^ש[א-ת]+$/ };
+function litLead(rest, p, next, he) {
+  const L = p.lost, c = L.replace(/^ו(?=.)/, '')[0], t = rest.replace(/^.*[.,:;?!"()]/s, ''), glued = (/(?:^|\s)([ושהבלכמ]{1,3}|[ושבלכ]{0,2}מ(?=\s+$))\s*$/.exec(/\s$/.test(t) && !/מ\s+$/.test(t) ? '' : t) || ['', ''])[1], ws = t.trim().split(/\s+/).filter(Boolean); if (glued) ws.pop();
+  const told = !!(next && !next.g && BR_AFTER.test(next.t) && biurAt(p.t, BR_AFTER.exec(next.t)[2]) <= p.t.search(/[א-ת]/)), was = heWords(he).pop() || '';
+  const from = (re, n) => { for (let k = ws.length - 1; k >= 0 && k >= ws.length - n; k--) if (re.test(ws[k])) return k; return -1; }, say = k => ({ t: ws.slice(k).join(' ') + (glued ? ' ' + glued : ''), glue: !!glued });
+  if (L === 'ו') { if (glued) return { t: glued, glue: true }; const w = ws[ws.length - 1]; return w && LEAD_AND.has(trNorm(w)) ? { t: w } : ws.length && !told ? { t: 'ו', glue: true } : null; }
+  if (c === 'ד') {
+    if (/ש/.test(glued)) return { t: glued, glue: true };
+    const k = from(/^(?:ש[א-ת]+|[בלמכ]?של)$/, 4), y = k < 0 ? from(/^[בלמכ]?(?:שיטת|דברי|דעת|שיטתו|דבריו)$/, 1) : k; if (y < 0) return null;
+    return say(y && k < 0 && /^על$/.test(ws[y - 1]) ? y - 1 : y);
+  }
+  if (glued && glued.includes(c)) return { t: glued, glue: true };
+  const k = LEAD_ON[c] ? from(LEAD_ON[c], glued ? 3 : 1) : -1; if (k >= 0 && !(was && heSame(was, ws[k]))) return say(k);
+  return !told && ws.length && /^[בכלה]$/.test(L) && !/^(?:אל|את|של|על|עם|לפני|אחרי|בין|לגבי|אצל|מן)$/.test(ws[ws.length - 1]) ? { t: L, glue: true } : null;
+}
 function litParts(parts, pre = '') {
   const said = heWords((/\[([^\]]*)\][^\]]*$/.exec(pre) || ['', ''])[1]);
   const out = []; let last = null, v, on, gem = '', first = true; out.cut = { before: false, after: false };
-  const push = (t, he) => { t = t.replace(/~/g, '').replace(/\s+/g, ' ').trim(); if (t) out.push(!he && v ? { t, he, v } : { t, he }); };
+  const push = (t, he) => { t = t.replace(he ? /~/g : /[~[\]]/g, '').replace(/\s+/g, ' ').trim(); if (t) out.push(!he && v ? { t, he, v } : { t, he }); };
   for (const [k, p] of parts.entries()) {
     if (p.g) {
       if (last !== null) push(last, false); last = gem = p.t; v = p.v; on = p.on; const b = parts[k + 1], y = parts[k - 1];
@@ -945,14 +1020,16 @@ function litParts(parts, pre = '') {
       first = false;
       if (part) { if (/[א-ת]/.test(last.slice(0, on[0]))) out.cut.before = true; if (/[א-ת]/.test(last.slice(on[1]))) out.cut.after = true; }
       if (!part || on[0] < biurAt(last, m[1])) push(biurKeep(last, m[1]), false);
-      const join = out[out.length - 1]; if (join && join.join && heTwice(join.t, all)) { join.t = join.t.slice(0, -1).trim(); if (!join.t) out.pop(); }
+      const join = out[out.length - 1]; if (join && join.join && heTwice(join.t, all)) { if (/ .$/.test(join.t)) join.glue = false; join.t = join.t.slice(0, -1).trim(); if (!join.t) out.pop(); }
       push(all.replace(/\([^)]*\)/g, ' ') + (m[2] || (/[.,:;?!]+$/.exec(last.trim()) || [''])[0]), true); last = null; rest = p.t.slice(m[0].length);
     }
     if (last !== null && rest.trim()) {
       /* the mark that ends the words of the Gemara may stand after them, in the plain text */
       const e = /^\s*([.,:;?!]+)/.exec(rest); push(last + (e && !/[.,:;?!]$/.test(last.trim()) ? e[1] : ''), false); last = null;
     }
-    if (last === null && k && k + 1 < parts.length && LIT_JOIN.test(rest.trim())) {
+    const lead = last === null && k + 1 < parts.length && !(k && LIT_JOIN.test(rest.trim())) && parts[k + 1].lost ? litLead(rest, parts[k + 1], parts[k + 2], m ? m[1] : '') : null;
+    if (lead) out.push(Object.assign({ he: true, join: true }, lead));
+    else if (last === null && k && k + 1 < parts.length && (LIT_JOIN.test(rest.trim()) || m && !m[2] && /^ש?(?:זה|זו|זהו|אלו)$/.test(rest.trim()))) {
       /* "{שחטיה} [שחטו] את {ר' זירא}": the pronoun goes, since the name comes after it */
       const w = out[out.length - 1]; if (w && w.he && !w.join && /^את( ה)?$/.test(rest.trim()) && /[^ו]יה$/.test(trNorm(gem.trim().split(/\s+/).pop()))) w.t = w.t.replace(/([א-ת]{3,})$/, x => LIT_OWN.test(x) ? x : /^ו?ש?ראהו$/.test(x) ? x.slice(0, -2) : x.replace(/([^וה])ו$/, '$1'));
       out.push({ t: rest.trim(), he: true, join: true });
@@ -962,4 +1039,4 @@ function litParts(parts, pre = '') {
   return out;
 }
 
-export { heAs, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trEnding, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };
+export { trSage, heAs, heSame, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trEnding, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };

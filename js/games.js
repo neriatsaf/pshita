@@ -1,6 +1,7 @@
 /* פשיטא: the games tab: pairs, the 30-second challenge, fill in the word */
 import './quiz.js';   /* first: keeps the modules running in order */
 import { $, askOf, BY, CN, PHRASES, S, ST, countLine, dafName, distractors, esc, getGlossForMode, gloss, lev, makeQuestion, noteAnswer, optionsHtml, pickDistinct, pool, sample, save, shuffle, stopTimers, studyOk, timers, toast } from './state.js';
+import { maskWord } from './rules.js';
 import { locBest, locNum, openLoc } from './locator.js';
 import { R, goBack, nav } from './main.js';
 
@@ -122,6 +123,8 @@ function makeFill(e) {
   }
   return { e, parts, k, ans, opts: shuffle(opts) };
 }
+/* the meaning beside a phrase with a missing word must not hold that word: "דכולי עלמא: לדברי הכול" becomes a blank until the answer (2.0.6) */
+function fillGloss(q) { return maskWord(q.ans, gloss(q.e)); }
 function renderFill() {
   const g = ST.game, q = g.qs[g.pos];
   if (!q) {
@@ -132,7 +135,7 @@ function renderFill() {
   const phrase = q.parts.map((p, i) => i === q.k ? '<span class="blank">' + (shown ? esc(q.ans) : '&nbsp;') + '</span>' : esc(p)).join(' ');
   ST.view.innerHTML = '<div class="row between"><span class="small muted">ביטוי ' + (g.pos + 1) + ' מתוך ' + g.qs.length + '</span><button class="link" id="quit">סיום</button></div>' +
     '<div class="progress"><i style="width:' + Math.round(g.pos / g.qs.length * 100) + '%"></i></div>' +
-    '<section class="card"><span class="tag">איזו מילה חסרה?</span><div class="word md">' + phrase + '</div><p class="muted">' + esc(gloss(q.e)) + '</p>' +
+    '<section class="card"><span class="tag">איזו מילה חסרה?</span><div class="word md">' + phrase + '</div><p class="muted">' + esc(shown ? gloss(q.e) : fillGloss(q)) + '</p>' +
     '<div class="opts">' + q.opts.map((o, i) => { let cls = 'opt aram'; if (shown) { if (o === q.ans) cls += ' right'; else if (g.picked === i) cls += ' wrong'; } return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(o) + '</button>'; }).join('') + '</div>' +
     (shown ? '<span class="src">' + esc(countLine(q.e)) + ' · לראשונה ב' + dafName(q.e.a) + '</span><button class="btn wide" id="next">הבא</button>' : '') + '</section>';
   $('quit').onclick = goBack;

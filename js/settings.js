@@ -1,13 +1,13 @@
 /* פשיטא: sheets (settings, about, the first opening), backup and restore, protecting the progress, the daily
    reminder, the iPhone hint, and the cloud backup (sync.js) */
 import './wordle.js';   /* first: keeps the modules running in order */
-import { fitText, $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
+import { behind, fitText, pullTabs, $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
 import { dayOf, studyMode, xwStreakInfo } from './learn.js';
-import { cleanBackup, readBackup } from './core.js';
+import { ROUND, cleanBackup, readBackup } from './core.js';
 import { restoreTq, startDaily } from './quiz.js';
 import { BK, XKEY, keyLetter, openArchWD, openArchXW, openArchive, restoreXw, xwEdition, xwStale } from './xw.js';
 import { WKEY, streakInfo, wdDel, wdEnter, wdType } from './wordle.js';
-import { IN_APP, IOS, IOS_OTHER, R, canInstall, drawn, nav, promptInstall, render } from './main.js';
+import { IN_APP, IOS, IOS_OTHER, R, canInstall, drawn, layerOff, layerOn, nav, promptInstall, render } from './main.js';
 
 document.addEventListener('keydown', ev => {
   if (!(R.tab === 'games' && R.sub === 'wordle' && ST.wd) || sheetOpen || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -18,10 +18,43 @@ document.addEventListener('keydown', ev => {
 
 /* ---------- sheets: settings, about, onboarding ---------- */
 let sheetOpen = false;
-function openSheet(html, full) { $('sheet-host').innerHTML = '<div class="sheet' + (full ? ' full' : '') + '" id="sheet"><div>' + html + '</div></div>'; sheetOpen = true; if (!full) $('sheet').onclick = ev => { if (ev.target.id === 'sheet') closeSheet(); }; }
-function closeSheet() { $('sheet-host').innerHTML = ''; sheetOpen = false; if (ST.sheetClosed) ST.sheetClosed(); }
+/* the open sheet: layer: it has an entry in the history, so "חזרה" of the browser closes it and nothing else (layerOn, main.js);
+   off: gives the page behind it back to the keyboard (behind, state.js); done: what its opener asked to do once it closes */
+let sheetLayer = false, sheetOff = null, sheetDone = null;
+const sheetHead = () => { const h = document.querySelector('#sheet h2, #sheet .hero'); return h ? h.textContent : ''; };
+/* where the focus stands in the sheet, to put it back when the same sheet is drawn again after a choice in it */
+function focusMark() {
+  const a = document.activeElement, sh = $('sheet'); if (!sh || !a || !sh.contains(a) || a === sh.firstChild) return null;
+  if (a.id) return '#' + CSS.escape(a.id);
+  const box = a.parentElement && a.parentElement.closest('[id]'); return box && a.dataset.v !== undefined ? '#' + CSS.escape(box.id) + ' [data-v="' + CSS.escape(a.dataset.v) + '"]' : null;
+}
+/* full: the first opening and its like, over the whole screen. done: called when the sheet closes, whichever way */
+function openSheet(html, full, done) {
+  const was = sheetOpen ? sheetHead() : '', at = sheetOpen && $('sheet') ? $('sheet').firstChild.scrollTop : 0, mark = sheetOpen ? focusMark() : null;
+  $('sheet-host').innerHTML = '<div class="sheet' + (full ? ' full' : '') + '" id="sheet" role="dialog" aria-modal="true"><div tabindex="-1">' + html + '</div></div>';
+  const sh = $('sheet'), box = sh.firstChild, h = sh.querySelector('h2, .hero');
+  if (h) { if (!h.id) h.id = 'sheet-h'; sh.setAttribute('aria-labelledby', h.id); }
+  sheetDone = done || null;
+  if (!sheetOpen) { sheetOpen = true; sheetOff = behind(sh); }
+  if (!full && !sheetLayer) { sheetLayer = true; layerOn(() => { sheetLayer = false; dismiss(); }); }
+  if (!full) sh.onclick = ev => { if (ev.target.id === 'sheet') dismiss(); };
+  /* the same sheet again: the place and the focus stay where they were */
+  const again = !!was && was === sheetHead(); if (again) box.scrollTop = at;
+  const to = again && mark ? sh.querySelector(mark) : null; (to || box).focus({ preventScroll: true });
+}
+function closeSheet() {
+  if (!sheetOpen) return;
+  const done = sheetDone; $('sheet-host').innerHTML = ''; sheetOpen = false; sheetDone = null;
+  if (sheetOff) { sheetOff(); sheetOff = null; }
+  if (sheetLayer) { sheetLayer = false; layerOff(); }
+  if (done) done();
+  if (ST.sheetClosed) ST.sheetClosed();
+}
+/* closed by a tap outside it, Escape or "חזרה", with no button of its own: what was chosen in it is saved already, so the main
+   screen behind it is drawn again when it changed */
+function dismiss() { closeSheet(); if (!R.sub) render(true); }
 /* Escape closes a sheet, as a tap outside it does (not the full-screen first opening) */
-document.addEventListener('keydown', ev => { if (ev.key !== 'Escape' || !sheetOpen) return; const sh = $('sheet'); if (sh && !sh.classList.contains('full') && !document.querySelector('.dpmodal')) closeSheet(); });
+document.addEventListener('keydown', ev => { if (ev.key !== 'Escape' || !sheetOpen) return; const sh = $('sheet'); if (sh && !(sh.classList.contains('full') && !sheetLayer) && !document.querySelector('.dpmodal')) dismiss(); });
 function applyLook() {
   document.documentElement.setAttribute('data-size', S.settings.size || 'm');
   for (const el of document.querySelectorAll('[data-fit]')) fitText(el);
@@ -34,15 +67,17 @@ function applyLook() {
 function plug(name) {
   try { const c = window.Capacitor; if (!c || !c.isNativePlatform || !c.isNativePlatform()) return null; return (c.Plugins && c.Plugins[name]) || null; } catch (e) { return null; }
 }
+/* what a report of a mistake is about: the board, the word or the question on the screen, or the screen itself. The settings, where
+   the button stands, open from a main screen or from inside a round or a game */
 function reportWhere() {
-  const out = [];
-  if (R.tab === 'xw' && ST.xg && ST.xg.b) {
-    const g = ST.xg, daily = g.arch || (g.day && g.b.anchor);
-    out.push(daily ? 'התשחץ היומי #' + g.b.ed + (g.day ? ' (' + g.day.split('-').reverse().join('.') + ')' : '') : 'תשחץ אישי');
-    const w = g.b.words[g.act]; if (w && !g.done) out.push('ההגדרה: "' + w.clue + '"');
-  } else if (R.tab === 'games' && R.sub === 'wordle' && ST.wd) out.push('הוורדל היומי #' + xwEdition(ST.wd.day || localDay()));
-  else out.push('התשחץ היומי #' + xwEdition(localDay()));
-  return out.join(', ');
+  const sub = R.sub, name = { learn: 'לימוד', dict: 'מילון', quiz: 'חידון', games: 'משחקים', xw: 'תשחץ' }[R.tab];
+  if (R.tab === 'xw' && sub === 'board' && ST.xg && ST.xg.b) {
+    const g = ST.xg, daily = g.arch || (g.day && g.b.anchor), w = g.b.words[g.act];
+    return (daily ? 'התשחץ היומי #' + g.b.ed + (g.day ? ' (' + g.day.split('-').reverse().join('.') + ')' : '') : 'תשחץ אישי') + (w && !g.done ? ', ההגדרה: "' + w.clue + '"' : '');
+  }
+  if (R.tab === 'games' && sub === 'wordle' && ST.wd) return 'הוורדל היומי #' + (ST.wd.ed || xwEdition(ST.wd.day || localDay()));
+  const q = R.tab === 'learn' && sub === 'session' && ST.session ? ST.session.queue[ST.session.pos] : R.tab === 'quiz' && sub === 'run' && ST.quiz ? ST.quiz.qs[ST.quiz.pos] : null;
+  return 'מסך ' + name + (q && q.e ? ', הערך: "' + q.e.w + '"' : '');
 }
 function feedbackUrl() {
   const where = reportWhere();
@@ -280,7 +315,7 @@ function two(n) { return (n < 10 ? '0' : '') + n; }
 /* ---------- the cloud backup (sync.js, optional) ----------
    Signed in with Google, the state is merged with the copy in the cloud after a change and when the app comes back to the
    front; signed out, or with no config, nothing here does anything. localStorage stays the source of truth */
-function syncState() { return { prog: S.prog, edits: S.edits, best: S.best, fav: S.fav, miss: S.miss, settings: S.settings, schemaVersion: S.schemaVersion, onboarded: S.onboarded, gen: S.gen || 0, at: S.at || 0, ev: S.ev || {} }; }
+function syncState() { pullTabs(); return { prog: S.prog, edits: S.edits, best: S.best, fav: S.fav, miss: S.miss, settings: S.settings, schemaVersion: S.schemaVersion, onboarded: S.onboarded, gen: S.gen || 0, at: S.at || 0, ev: S.ev || {} }; }
 function syncPut(m) {
   S.prog = m.prog; S.edits = m.edits; S.best = m.best; S.fav = m.fav; S.miss = m.miss; S.ev = m.ev || {};
   S.settings = Object.assign({ order: 'freq', newPerDay: 10, size: 'm' }, m.settings);
@@ -329,7 +364,7 @@ function openSettings(confirmReset) {
     (SYNC && SYNC.configured() ? '<div class="field" id="s-sync">' + syncHtml() + '</div>' : '') +
     /* the browser offers to install (Chrome on Android and on the computer): a direct button, 1.15 */
     (canInstall() ? '<div class="field"><button class="btn wide" id="s-install">התקנה למסך הבית</button><p class="small muted">פשיטא תיפתח במסך מלא ותעבוד גם בלי רשת.</p></div>' : '') +
-    '<div class="field"><span class="label">ערכים חדשים ביום</span><div class="seg" id="s-npd">' + [5, 10, 20, 30, 50].map(n => '<button data-v="' + n + '" aria-pressed="' + (S.settings.newPerDay === n) + '">' + n + '</button>').join('') + '</div></div>' +
+    '<div class="field"><span class="label">ערכים חדשים ביום</span><div class="seg" id="s-npd">' + NPD.map(n => '<button data-v="' + n + '" aria-pressed="' + (S.settings.newPerDay === n) + '">' + n + '</button>').join('') + '</div></div>' +
     '<div class="field"><span class="label">אופן התרגול בלימוד</span><div class="seg" id="s-smode">' + [['mix', 'משולב'], ['flip', 'כרטיסיות'], ['mcq', 'אמריקאי']].map(o => '<button data-v="' + o[0] + '" aria-pressed="' + (studyMode() === o[0]) + '">' + o[1] + '</button>').join('') + '</div>' +
     '<p class="small muted">' + { mix: 'מילים בתחילת הדרך נשאלות עם ארבע תשובות, ומילים שכבר יציבות אצלך שלושה ימים ומעלה בכרטיס שהופכים. בכל סבב קודם הכרטיסים ואחר כך השאלות והמילים החדשות.', flip: 'כל החזרות בכרטיס שהופכים: נזכרים בעצמך ואומרים אם ידעת.', mcq: 'כל החזרות בשאלות עם ארבע תשובות. מילה נעשית ידועה לפי מידת היציבות שלה בזיכרון.' }[studyMode()] + '</p></div>' +
     '<div class="field"><span class="label">סדר הערכים החדשים</span><div class="seg" id="s-ord"><button data-v="freq" aria-pressed="' + (S.settings.order !== 'daf') + '">מהשכיחה לנדירה</button><button data-v="daf" aria-pressed="' + (S.settings.order === 'daf') + '">לפי סדר הדפים</button></div></div>' +
@@ -440,7 +475,7 @@ function openWelcome(step) {
       '<p class="small">מגלגלים למעלה ולמטה, או לוחצים: קודם הפרק (מימין), ואחר כך הדף. מי שלא בטוח באיזה דף, בוחר "דלג", והלימוד יגיע עד סוף הפרק.</p>' +
       dpHtml('o-dp', at, { lo: 2, hi: 157, skip: 'דלג', skipped: welcome.skip, pk: welcome.pk, none: !welcome.daf }) +
       '<p class="small muted" id="o-dpnote"></p><p class="small muted">הלימוד והחידון יתמקדו במה שלמדתם עד שם. אפשר לשנות בכל רגע ב"מה מתרגלים".</p>';
-    foot = '<div class="two"><button class="btn ghost" id="o-skip">כל המסכת</button><button class="btn" id="o-next">המשך</button></div>';
+    foot = '<div class="two"><button class="btn ghost" id="o-skip">כל המסכת</button><button class="btn" id="o-next">המשך</button></div><button class="link" id="o-prev">הקודם</button>';
   } else {
     const n = WLEVELS[welcome.lvl][0], ws = topWords(n);
     body = '<div class="hero">כמה מילים אתם כבר מכירים?</div>' +
@@ -475,26 +510,31 @@ function openWelcome(step) {
     b.setAttribute('aria-pressed', String(!welcome.off.has(w)));
     const nb = $('o-next'), n = WLEVELS[welcome.lvl][0]; nb.textContent = 'מתחילים (' + (n - welcome.off.size) + ')'; };
 }
+/* how many new entries a day can bring, in the settings and in the guide */
+const NPD = [5, 10, 20, 30, 50];
+/* the guide of the settings ("איך לומדים באפליקציה") */
 function openOnboarding(step) {
   const dots = '<div class="steps">' + [0, 1, 2].map(i => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('') + '</div>';
   let body;
   if (step === 0) body = '<div class="hero">הארמית של מסכת שבת, מילה אחרי מילה</div>' +
-    '<p>' + STUDY_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, עם פירוש קצר, מספר ההופעות במסכת והדף שבו כל מילה מופיעה לראשונה.</p>' +
+    '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (STUDY_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות במסכת והדף שבו כל מילה מופיעה לראשונה.</p>' +
     (CN.length ? '<p>במילון יש גם ' + CN.length + ' מושגים של המסכת, מן המשנה ומן הגמרא, מסודרים לפי נושאים ועם מראה מקום.</p>' : '') +
     '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>';
   else if (step === 1) body = '<div class="hero">איך הלימוד עובד</div>' +
-    '<p>כל יום מקבלים כמה מילים חדשות ואת המילים שהגיע זמנן לחזרה.</p>' +
+    '<p>כל יום מקבלים את המילים שהגיע זמנן לחזרה וכמה מילים חדשות, בסבבים של עד ' + ROUND + '.</p>' +
     '<p>מילה שעונים עליה נכון חוזרת אחרי זמן שהולך ומתארך, לפי כמה היא כבר יציבה אצלך בזיכרון: מיום אחד ועד חצי שנה. טעות מחזירה אותה להתחלה.</p>' +
-    '<p class="muted">מילה שכבר מכירים מסמנים "כבר יודע", והיא מדלגת קדימה. אפשר ללמוד כך גם את המושגים, ולבחור מה לתרגל: פרקים, טווח דפים, מועדפים או טעויות חוזרות. חוץ מהלימוד יש מילון מלא, חידון בשלוש רמות ושלושה משחקים.</p>';
+    '<p class="muted">מילה שכבר מכירים מסמנים "כבר מכיר", והיא מדלגת קדימה. אפשר ללמוד כך גם את המושגים, ולבחור מה לתרגל: פרקים, טווח דפים, מועדפים או טעויות חוזרות. חוץ מהלימוד יש הכנה לדף, מילון מלא עם תרגום מארמית לעברית, חידון על מילים, מושגים וסוגיות, תשחץ ווורדל יומיים ועוד משחקים.</p>';
   else body = '<div class="hero">באיזה סדר ללמוד?</div>' +
     '<div class="seg" id="o-ord"><button data-v="freq" aria-pressed="' + (S.settings.order !== 'daf') + '">מהשכיחה לנדירה</button><button data-v="daf" aria-pressed="' + (S.settings.order === 'daf') + '">לפי סדר הדפים</button></div>' +
     '<p class="note">' + (S.settings.order === 'daf' ? 'מתאים למי שלומד את המסכת על הסדר: המילים מגיעות לפי הדף שבו הן מופיעות לראשונה.' : 'מתאים לרוב הלומדים: קודם המילים שחוזרות הכי הרבה, כך שכל מילה פותחת כמה שיותר שורות בגמרא.') + '</p>' +
-    '<div class="field"><span class="label">ערכים חדשים ביום</span><div class="seg" id="o-npd">' + [5, 10, 20, 30].map(n => '<button data-v="' + n + '" aria-pressed="' + (S.settings.newPerDay === n) + '">' + n + '</button>').join('') + '</div></div>' +
+    '<div class="field"><span class="label">ערכים חדשים ביום</span><div class="seg" id="o-npd">' + NPD.map(n => '<button data-v="' + n + '" aria-pressed="' + (S.settings.newPerDay === n) + '">' + n + '</button>').join('') + '</div></div>' +
     '<p class="small muted">אפשר לשנות את שתי הבחירות בכל רגע במסך ההגדרות.</p>';
-  openSheet(dots + '<div class="stack" style="gap:14px">' + body + '</div>' +
-    (step > 0 ? '<div class="two"><button class="btn ghost" id="o-prev">הקודם</button><button class="btn" id="o-next">' + (step < 2 ? 'הבא' : 'מתחילים') + '</button></div>' : '<button class="btn wide" id="o-next">הבא</button>'), true);
+  openSheet('<div class="row between"><span></span><button class="link" id="o-close">סגירה</button></div>' + dots + '<div class="stack" style="gap:14px">' + body + '</div>' +
+    (step > 0 ? '<div class="two"><button class="btn ghost" id="o-prev">הקודם</button><button class="btn" id="o-next">' + (step < 2 ? 'הבא' : 'סיום') + '</button></div>' : '<button class="btn wide" id="o-next">הבא</button>'));
   const pv = $('o-prev'); if (pv) pv.onclick = () => openOnboarding(step - 1);
-  $('o-next').onclick = () => { if (step < 2) openOnboarding(step + 1); else { S.onboarded = true; save(); closeSheet(); render(); } };
+  const end = () => { S.onboarded = true; save(); closeSheet(); render(); };
+  $('o-close').onclick = end;
+  $('o-next').onclick = () => { if (step < 2) openOnboarding(step + 1); else end(); };
   bindSeg('o-ord', v => { S.settings.order = v; save(); openOnboarding(2); });
   bindSeg('o-npd', v => { S.settings.newPerDay = +v; save(); openOnboarding(2); });
 }
