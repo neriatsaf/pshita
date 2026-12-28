@@ -1,12 +1,12 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { askOf, bindFit, fitText, vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls, turned, turning, bindSeg, lazyWait, openDpModal } from './state.js';
-import { drillOn, openTranslate } from './dict.js';
+import { pullTabs, glossTxt, strokes, ansHtml, canAsk, mainTxt, askOf, bindFit, fitText, vw, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls, turned, turning, bindSeg, lazyWait, openDpModal } from './state.js';
+import { bindNames, drillOn, namesHtml, namesOn, openSearch } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
 import { WKEY, backupNote, shieldNotice, startWordle, streakInfo, streakOf } from './wordle.js';
 import { closeSheet, localDay, openSheet, two } from './settings.js';
-import { ROUND, dayRound, learnedRange, prepWords } from './core.js';
+import { ROUND, answerOf, dayRound, learnedRange, prepWords, takeBack } from './core.js';
 import { R, bindInstall, goBack, installHtml, nav, render } from './main.js';
 
 /* ---------- learn ---------- */
@@ -38,20 +38,28 @@ function drillScope() { return SC.by === 'fav' || SC.by === 'miss'; }
 function dayOf(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
 function xwStreak() { return streakOf(S.settings.xwDays, S.settings.xwDaily && S.settings.xwDaily.day); }
 function xwStreakInfo() { return streakInfo(S.settings.xwDays, S.settings.xwDaily && S.settings.xwDaily.day); }
-function dailyCardHtml() {
+/* pre: before the names of its parts, for the games screen, which shows it too (2.1.0) */
+function dailyCardHtml(pre) {
+  const id = x => 'id="' + (pre || '') + x + '"';
   const day = localDay(), d = S.settings.xwDaily && S.settings.xwDaily.day === day ? S.settings.xwDaily : null, xi = xwStreakInfo(), n = xi.n, wi = streakInfo(S.settings.wdDays);
   const tb = xwDailyBoard(day), sv = xwLoad(), going = sv && sv.day === day && sv.b.anchor;
   const wl = S.settings.wdLast && S.settings.wdLast.day === day ? S.settings.wdLast : null, wn = wi.n;
   let wgo = false; try { const o = JSON.parse(localStorage.getItem(WKEY) || 'null'); wgo = !!(o && o.day === day && o.rows && o.rows.length && !o.done); } catch (x) { /* none */ }
   const ed = tb ? tb.ed : xwEdition(day);
-  return '<div class="hub" id="hub"><div class="hub-head"><p class="hubh">האתגרים של היום</p><div class="hub-act">' +
-    (d && tb ? '<button class="hlink" id="h-share">שתף</button>' : '') +
-    (ed > 1 || BETA ? '<button class="hlink" id="h-arch">ארכיון ‹</button>' : '') + '</div></div><div class="hubg">' +
-    '<button class="hcard" id="h-xw"><span class="hcard-top"><span class="hico xw" aria-hidden="true"><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i></span><b>תשחץ #' + ed + '</b></span>' +
+  return '<div class="hub" ' + id('hub') + '><div class="hub-head"><p class="hubh">האתגרים של היום</p><div class="hub-act">' +
+    (d && tb ? '<button class="hlink" ' + id('h-share') + '>שתף</button>' : '') +
+    (ed > 1 || BETA ? '<button class="hlink" ' + id('h-arch') + '>ארכיון ‹</button>' : '') + '</div></div><div class="hubg">' +
+    '<button class="hcard" ' + id('h-xw') + '><span class="hcard-top"><span class="hico xw" aria-hidden="true"><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i><i></i><i class="y"></i></span><b>תשחץ #' + ed + '</b></span>' +
       '<span class="hs' + (d ? ' ok' : '') + '" dir="rtl">' + (d ? '\u200f✓ ' + mmss(d.secs) : going ? 'בתהליך' : 'פתור עכשיו') + '</span><span class="hf" dir="rtl">\u200f🔥 ' + n + '</span></button>' +
-    '<button class="hcard" id="h-wd"><span class="hcard-top"><span class="hico wd" aria-hidden="true"><i class="g"></i><i></i><i class="y"></i><i></i><i class="g"></i></span><b>וורדל #' + ed + '</b></span>' +
+    '<button class="hcard" ' + id('h-wd') + '><span class="hcard-top"><span class="hico wd" aria-hidden="true"><i class="g"></i><i></i><i class="y"></i><i></i><i class="g"></i></span><b>וורדל #' + ed + '</b></span>' +
       '<span class="hs' + (wl && wl.won ? ' ok' : '') + '" dir="rtl">' + (wl ? '\u200f' + (wl.won ? '✓ ' + wl.n + '/6' : 'X/6') : wgo ? 'בתהליך' : 'פתור עכשיו') + '</span><span class="hf" dir="rtl">\u200f🔥 ' + wn + '</span></button>' +
     '</div></div>';
+}
+function bindDaily(pre) {
+  const el = x => $((pre || '') + x); el('h-xw').onclick = startXWDaily; el('h-wd').onclick = startWordle;
+  /* on the first day there is nothing in the archive yet */
+  if (el('h-arch')) el('h-arch').onclick = openArchive;
+  const hs = el('h-share'); if (hs) hs.onclick = () => { const day = localDay(), d = S.settings.xwDaily, tb = xwDailyBoard(day); if (d && d.day === day && tb) shareImageCard(xwCardData(tb, d.secs, d.hints || 0, xwStreak(), false)); };
 }
 /* compact label for the scope chip inside the home Hero card */
 function scopeChipLabel() {
@@ -118,6 +126,12 @@ function prepOf(d, side) {
   const w = prepWords(Object.assign({ asked, range, known: i => isKnown(D[i]) || !studyOk(D[i]) }, prepInit()));
   return { asked, range, first: w.first.map(i => D[i]), few: w.few.map(i => D[i]), cs: CN.filter(e => asked.includes(e.a) && !isKnown(e)) };
 }
+/* the amud in hand, for the search tab: null until a page was chosen */
+function prepAt() {
+  const d = SC.by === 'daf' ? SC.d1 : S.settings.prepDaf; if (!Number.isInteger(d) || d < 2 || d > 157) return null;
+  const side = prepSide(), a = (d - 2) * 2;
+  return { d, side, asked: side === 2 ? [a, a + 1] : [a + side], name: gem(d) + (side === 2 ? '' : side ? ' ע״ב' : ' ע״א') };
+}
 /* one round of the practice: what was not begun yet comes first, so the next round goes on from there */
 function prepRound(d, side) {
   const p = prepOf(d, side), all = p.first.concat(p.few, p.cs), begun = e => !!S.prog[pid(e)];
@@ -132,6 +146,19 @@ function learnedLabel(p) {
   const d0 = dafNum(a0), d1 = dafNum(a1);
   return d0 === d1 ? 'דף ' + gem(d0) : 'דפים ' + gem(d0) + ' עד ' + gem(d1);
 }
+/* the names and the concepts of the amud that have an entry in the encyclopedia: one folded row, so the new words stay in the middle (his words, 28.12.2026) */
+let prepNames = false;
+function drawPrepNames(d, side, asked) {
+  namesOn(asked).then(l => {
+    const box = $('pr-names'); if (!box || !l.length) return;
+    const draw = () => {
+      box.innerHTML = '<button class="mrow" id="pr-nm" aria-expanded="' + prepNames + '"><span><b>שמות ומושגים ב' + (side === 2 ? 'דף' : 'עמוד') + ' (' + l.length + ')</b>' + (prepNames ? '' : esc(l.slice(0, 2).map(e => e.w).join(', ') + (l.length > 2 ? ' ועוד' : ''))) + '</span><i>' + (prepNames ? '▴' : '▾') + '</i></button>' + (prepNames ? '<div class="chips">' + namesHtml(l) + '</div>' : '');
+      $('pr-nm').onclick = () => { prepNames = !prepNames; draw(); $('pr-nm').focus({ preventScroll: true }); };
+      bindNames(box, () => openPrep(d, side));
+    };
+    draw();
+  }, () => { /* offline before the encyclopedia was ever loaded */ });
+}
 function openPrep(pick, pickSide) {
   if (lazyWait(PREP, openPrep, [pick, pickSide])) return;
   const d = Number.isInteger(pick) ? pick : SC.by === 'daf' ? SC.d1 : prepDaf();
@@ -139,7 +166,7 @@ function openPrep(pick, pickSide) {
   const side = prepSide(), p = prepOf(d, side), ws = p.first.concat(p.few), n = ws.length + p.cs.length;
   const name = gem(d) + (side === 2 ? '' : side ? ' ע״ב' : ' ע״א'), here = side === 2 ? 'בדף הזה' : 'בעמוד הזה';
   /* a row: the word, then its gloss in a column of its own, and "נדיר" as a small tag at the end of the row (1.10.2) */
-  const row = e => '<div><b>' + vw(e) + '</b><span class="pg">' + esc(e.cn ? e.s : gloss(e)) + '</span>' + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</div>';
+  const row = e => '<div><b>' + vw(e) + '</b><span class="pg">' + esc(e.cn ? e.s : glossTxt(e)) + '</span>' + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</div>';
   const list = (h, l) => l.length ? '<h3>' + h + '</h3><div class="review prep">' + l.map(row).join('') + '</div>' : '';
   const next = side === 0 ? [d, 1] : d < 157 ? [d + 1, side === 2 ? 2 : 0] : null, inOrder = p.range[0] === 0 && p.range[1] === p.asked[0] - 1;
   openSheet('<div class="row between shead" id="pr-head"><h2>הכנה לדף ' + esc(name) + '</h2><button class="link" id="pr-close">סגירה</button></div>' +
@@ -147,12 +174,14 @@ function openPrep(pick, pickSide) {
       ['ע״א', 'ע״ב', 'כל הדף'].map((t, i) => '<button data-v="' + i + '" aria-pressed="' + (side === i) + '">' + t + '</button>').join('') + '</div></div>' +
     '<p class="small prlearned" id="pr-learned">כבר למדת: <b>' + esc(learnedLabel(p)) + '</b> <button class="link" id="pr-range">שינוי</button>' + (inOrder ? '' : ' <button class="link" id="pr-seq">לפי הסדר</button>') + '</p>' +
     (n ? '<button class="btn wide" id="pr-go">' + (n > ROUND ? 'תרגול ' + ROUND + ' הראשונות (מתוך ' + n + ')' : 'תרגול (' + n + ')') + '</button>' : '') +
+    '<div id="pr-names"></div>' +
     list('עוד לא הופיעו במה שלמדת', p.first) + list('הופיעו עד שלוש פעמים במה שלמדת', p.few) + list('מושגים', p.cs) +
     (ws.length ? '' : '<p id="pr-none">אין ' + here + ' מילים שכדאי להכין מראש.</p>') +
     '<p class="small muted" id="pr-why">לא נכללות כאן מילים שכיחות בכל הש״ס, מילים שכבר ידועות לך ומילים שהופיעו יותר משלוש פעמים במה שלמדת.</p>' +
     (next ? '<button class="btn line wide" id="pr-next">הכנה ל' + (side === 0 ? 'ע״ב' : 'דף ' + esc(gem(next[0])) + (side === 2 ? '' : ' ע״א')) + '</button>' : ''));
   const go = (x, y) => { openPrep(x, y); const sl = ST.view.querySelector('#prep-d'); if (sl) sl.value = String(x); };
   const again = l => { S.settings.learned = l; save(); track('prep_learned', { seq: l.seq ? 1 : 0 }); openPrep(d, side); };
+  drawPrepNames(d, side, p.asked);
   $('pr-close').onclick = closeSheet;
   $('pr-d').onchange = ev => go(+ev.target.value, side === 2 ? 2 : 0);
   bindSeg('pr-side', v => go(d, +v));
@@ -162,12 +191,12 @@ function openPrep(pick, pickSide) {
   const nx = $('pr-next'); if (nx) nx.onclick = () => go(next[0], next[1]);
 }
 /* the folded intro at the end of the home screen (1.18.5); keep it the same as the one in index.html (t53 checks) */
-const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,492 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. לפני השיעור או החברותא אפשר להתכונן לעמוד: רק המילים שעוד לא פגשתם בדפים שלמדתם, בלי המילים השכיחות. יש גם תרגום מארמית לעברית לכל מילה, ביטוי או משפט, וחידון על מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
-/* the translation box on the home screen (owner, 22.12.2026). Only a text that is sent opens the box in the dictionary tab, and with
-   it the download of the Talmud: the home screen by itself loads nothing of it */
-const HOME_TR = '<form class="hometr" id="home-tr"><label for="htr-q">תרגום מארמית לעברית</label><div class="hometr-row"><textarea id="htr-q" rows="1" maxlength="1500" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false" enterkeyhint="search"></textarea><button class="btn" type="submit">תרגום</button></div></form>';
+const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,632 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. לפני השיעור או החברותא אפשר להתכונן לעמוד: רק המילים שעוד לא פגשתם בדפים שלמדתם, בלי המילים השכיחות. יש גם תרגום מארמית לעברית לכל מילה, ביטוי או משפט, וחידון על מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
+/* the box on the home screen (owner, 22.12.2026, for the translation; from 2.1.0 for every search). A text that is sent opens the search tab, and a sentence
+   its translation: the home screen by itself loads nothing of the Talmud */
+const HOME_TR = '<form class="hometr" id="home-tr"><label for="htr-q">חיפוש ותרגום</label><div class="hometr-row"><textarea id="htr-q" rows="1" maxlength="1500" placeholder="מילה, שם, מושג או משפט" autocomplete="off" spellcheck="false" enterkeyhint="search"></textarea><button class="btn" type="submit">חיפוש</button></div></form>';
 function bindHomeTr() {
-  const f = $('home-tr'), q = $('htr-q'), send = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } q.value = ''; fitText(q); q.blur(); track('translate_home', {}); openTranslate(v); };
+  const f = $('home-tr'), q = $('htr-q'), send = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } q.value = ''; fitText(q); q.blur(); track('translate_home', {}); openSearch(v); };
   f.onsubmit = ev => { ev.preventDefault(); send(); };
   bindFit(q);
   q.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); } };
@@ -177,7 +206,7 @@ function renderLearn() {
   const seg = [['var(--soft)', st.fresh], ['var(--gold)', st.boxes[0] + st.boxes[1]], ['var(--brand)', st.boxes[2] + st.boxes[3]], ['var(--good)', st.boxes[4] + st.boxes[5] + st.boxes[6]]];
   const todo = drill ? Math.min(list.length, 40) : w.round, rest = drill ? '' : restLine(w);
   const fem = SC.kind === 'words';
-  /* unified hero card (study + scope chip + help ?), then daily challenges, single-row page prep, and compact progress card */
+  /* unified hero card (study + scope chip + help ?), then the search, single-row page prep, daily challenges (page prep first from 2.1.0), and compact progress card */
   ST.view.innerHTML = '<div class="today">' +
     '<div class="today-head"><h2>הלימוד של היום</h2><div class="today-act">' +
       '<button class="scchip" id="sc-open" aria-label="מה מתרגלים: ' + esc(scopeChipLabel()) + '"><span>' + esc(scopeChipLabel()) + '</span><i>▾</i></button>' +
@@ -192,10 +221,7 @@ function renderLearn() {
     HOME_TR + '<div id="lh-slot"></div>' +
     (list.length ? '<button class="pgcard" id="pg-open"><span class="pgcard-top"><b>ההתקדמות שלי</b><span>' + st.learned.toLocaleString('en-US') + ' מתוך ' + st.total.toLocaleString('en-US') + ' ידועים ‹</span></span>' +
     '<span class="bar">' + seg.map(s => s[1] ? '<i style="background:' + s[0] + ';width:' + (s[1] / st.total * 100) + '%"></i>' : '').join('') + '</span></button>' : '');
-  const slot = ST.view.querySelector('#lh-slot'); slot.insertAdjacentHTML('beforebegin', dailyCardHtml() + holdHtml()); slot.remove(); $('h-xw').onclick = startXWDaily; $('h-wd').onclick = startWordle;
-  /* on the first day there is nothing in the archive yet */
-  if ($('h-arch')) $('h-arch').onclick = openArchive;
-  const hs = $('h-share'); if (hs) hs.onclick = () => { const day = localDay(), d = S.settings.xwDaily, tb = xwDailyBoard(day); if (d && d.day === day && tb) shareImageCard(xwCardData(tb, d.secs, d.hints || 0, xwStreak(), false)); };
+  const slot = ST.view.querySelector('#lh-slot'); slot.insertAdjacentHTML('beforebegin', holdHtml() + dailyCardHtml()); slot.remove(); bindDaily();
   const hp = $('hold-plus'); if (hp) hp.onclick = () => { if (SC.d1 < 157) { holdNext(); render(false); toast('אוחז עד דף ' + hebNum(SC.d1)); } };
   const ho = $('hold-open'); if (ho) ho.onclick = () => openPrep();
   const pd = $('prep-d'); if (pd) pd.onchange = () => { setPrepDaf(+pd.value); save(); };
@@ -282,6 +308,7 @@ function swTip(type, stage, cn) {
 function wordCls(t) { return 'word' + (t.length > 14 ? ' md' : ''); }
 function renderSession() {
   const s = ST.session; turned();
+  if (s.back) return renderBack();
   if (s.review) return renderSessionReview();
   const item = s.queue[s.pos];
   if (!item) {
@@ -292,22 +319,22 @@ function renderSession() {
   if (!s.mode) {
     s.mode = pickMode(item);
     if (s.mode.type === 'mcq') s.q = makeQ(e, !!(p && p.b >= 3), null);
-    if (s.mode.type === 'flip') s.rev = !!(p && p.b >= 2 && Math.random() < 0.4);
+    if (s.mode.type === 'flip') s.rev = !!(p && p.b >= 2 && Math.random() < 0.4) && canAsk(e);
   }
   const m = s.mode; let inner = '';
   if (m.type === 'intro') {
     inner = cn
       ? '<span class="tag">מושג חדש, ' + esc(TOPICS[e.t]) + '</span><div class="' + wordCls(e.w) + '">' + esc(e.w) + '</div><div class="answer">' + esc(e.s) + '</div>' + explainHtml(e) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותו</button></div>'
-      : '<span class="tag">מילה חדשה</span><div class="' + wordCls(e.w) + '">' + vw(e) + '</div>' +
-        '<div class="answer">' + esc(gloss(e)) + '</div>' + nkHtml(e) + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e) +
+      : '<span class="tag">מילה חדשה</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>' +
+        ansHtml(e, 'he') + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e, 2) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותה</button></div>';
   } else if (m.type === 'flip') {
-    const asked = cn ? e.s : s.stage === 'ask' ? askOf(e, gloss(e)) : gloss(e);
+    const asked = askOf(e);
     const front = s.rev ? '<span class="tag">' + (cn ? 'איזה מושג מתאים להגדרה?' : 'איזו מילה מתאימה לפירוש?') + '</span><div class="' + revCls(asked) + '">' + esc(asked) + '</div>'
-                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + vw(e) + '</div>';
+                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>';
     const back = cn ? '<div class="answer">' + (s.rev ? '<span class="word md">' + esc(e.w) + '</span>' : esc(e.s)) + '</div>' + explainHtml(e)
-                    : '<div class="answer">' + (s.rev ? '<span class="word md">' + vw(e) + '</span>' : esc(gloss(e))) + '</div>' + nkHtml(e) + srcHtml(e) + exHtml(e);
+                    : ansHtml(e, s.rev ? 'w' : 'he') + srcHtml(e) + exHtml(e, 2);
     inner = front + (s.stage === 'ask' ? '<button class="btn wide" id="show">הצגת התשובה</button>'
       : back + '<div class="two"><button class="btn bad" id="no">לא ידעתי</button><button class="btn good" id="yes">ידעתי</button></div>') +
       '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>';
@@ -315,31 +342,30 @@ function renderSession() {
     const shown = s.stage === 'shown';
     inner = promptHtml(s.q, true) + optionsHtml(s.q, shown, s.picked, true) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
   }
-  ST.view.innerHTML = '<div class="row between"><span class="small muted">' + roundPos(s) + (p ? ' · שלב ' + p.b + ' מתוך 6' : '') + '</span><button class="link" id="quit">סיום</button></div>' +
+  ST.view.innerHTML = '<div class="row between"><span class="small muted">' + roundPos(s) + (p ? ' · שלב ' + p.b + ' מתוך 6' : '') + '</span>' + headActs(s.last && s.last.pos < s.pos) + '</div>' +
     '<div class="progress"><i style="width:' + Math.round(s.pos / s.queue.length * 100) + '%"></i></div><section class="card" id="lcard">' + inner + '<i class="swhint"></i></section>' +
     swTip(m.type, s.stage, cn);
-  $('quit').onclick = () => nav('learn', 'done', true);
-  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
-  on('known', () => { markKnown(e); if (item.isNew) topUpNew(); advance(); });
-  on('learn', () => { const t = today(); S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t }; save(); requeue(item, 2); advance(); });
+  bindHead();
+  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; }, act = how => () => { answer(item, how); advance(); };
+  ['known', 'learn', 'yes', 'no'].forEach(how => on(how, act(how)));
   on('show', () => { s.stage = 'shown'; renderSession(); });
-  on('yes', () => { apply(item, true); advance(); });
-  on('no', () => { apply(item, false); advance(); });
   on('next', advance);
-  ST.view.querySelectorAll('.opt').forEach(b => { b.onclick = () => { s.picked = +b.dataset.i; s.stage = 'shown'; apply(item, s.q.opts[s.picked] === e); renderSession(); }; });
+  ST.view.querySelectorAll('.opt').forEach(b => { b.onclick = () => { answer(item, s.q.opts[+b.dataset.i] === e ? 'yes' : 'no'); s.picked = +b.dataset.i; s.stage = 'shown'; renderSession(); }; });
   /* the card follows the thumb. Right: remembered; left: back for review; up: already known. A question with four answers
      takes only the upward gesture, and one already answered takes none */
-  const acts = {
-    known: () => { markKnown(e); if (item.isNew) topUpNew(); advance(); },
-    yes: m.type === 'intro' ? () => { const t = today(); S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t }; save(); requeue(item, 2); advance(); } : m.type === 'flip' ? () => { apply(item, true); advance(); } : null,
-    no: m.type === 'intro' ? () => { const t = today(); S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t }; save(); requeue(item, 2); advance(); } : m.type === 'flip' ? () => { apply(item, false); advance(); } : null
-  };
+  const side = how => m.type === 'intro' ? act('learn') : m.type === 'flip' ? act(how) : null, acts = { known: act('known'), yes: side('yes'), no: side('no') };
   /* answered: the card lets go of touch altogether, and the screen scrolls so "הבא" is in sight above the tab bar (1.10.2) */
   if (m.type === 'mcq' && s.stage === 'shown') { $('lcard').classList.add('free'); keepNext(); return; }
-  cardSwipe($('lcard'), acts, m.type === 'intro' ? { yes: 'ללמוד', no: 'ללמוד' } : null);
+  keepNext(); cardSwipe($('lcard'), acts, m.type === 'intro' ? { yes: 'ללמוד', no: 'ללמוד' } : null);
 }
 /* an answered card: "הבא" scrolled into sight (again once the context sentence arrives and makes the card taller) */
-function keepNext() { const nx = document.querySelector('#lcard.free #next'); if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: 'nearest' }); }
+function keepNext() {
+  const nx = document.querySelector('#lcard.free #next'); if (nx && nx.scrollIntoView) { nx.scrollIntoView({ block: 'nearest' }); return; }
+  /* a turned card (2.1.0): its two answers too, as long as the word itself stays on the screen; a longer card is left at its top */
+  const yes = document.querySelector('#lcard #yes, #bcard #yes'), word = yes && yes.closest('.card').querySelector('.word'), pane = yes && yes.closest('.panel'), bar = document.getElementById('tabs'); if (!pane || !word || !bar) return;
+  const foot = bar.getBoundingClientRect(), y = yes.getBoundingClientRect(), need = y.bottom + 8 - (foot.top > y.top - 200 && foot.top > 200 ? foot.top : innerHeight), room = word.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+  if (need > 0 && need <= room) pane.scrollTop += need;
+}
 function cardSwipe(card, acts, label) {
   if (!card) return;
   const hint = card.querySelector('.swhint'), LABEL = Object.assign({ yes: 'זוכר', no: 'לחזרה', known: 'כבר מכיר ✓' }, label);
@@ -373,10 +399,57 @@ function topUpNew() {
   const next = orderedScope().find(e => !S.prog[pid(e)] && !inQ.has(e));
   if (next) s.queue.push({ e: next, isNew: true });
 }
-function apply(item, ok) {
+/* one answer: "כבר מכיר", "ללמוד", or known and not known. What stood before it is kept in s.last, for "הקודם" (renderBack) */
+function answer(item, how) {
+  const s = ST.session, type = s.mode.type;
+  s.last = { item, how, type, pos: s.pos, queue: s.queue.slice(), right: s.right, wrong: s.wrong, missed: s.missed.slice(), was: answerOf(S, pid(item.e)) };
+  give(item, how, type);
+}
+function give(item, how, type) {
+  const e = item.e, last = ST.session.last;
+  if (how === 'known') { markKnown(e); if (item.isNew) topUpNew(); }
+  else if (how === 'learn') { const t = today(); S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t }; save(); requeue(item, 2); }
+  else apply(item, how === 'yes', type === 'flip');
+  last.was.after = answerOf(S, pid(e)).prog;
+}
+/* "הקודם" (owner, 28.12.2026): the card before, with its answer open. "המשך" goes on and changes nothing; another answer takes the place
+   of the first (takeBack in core.js): the entry, the queue and the counts go back to what they were, and it is given again.
+   One step back. It lives in the round only, so after a reload the first answer simply stands */
+function headActs(prev) {
+  return '<span class="shead">' + (prev ? '<button class="link" id="prev" aria-label="חזרה לכרטיס הקודם">הקודם</button>' : '') + '<button class="link" id="quit">סיום</button></span>';
+}
+function bindHead() {
+  $('quit').onclick = () => nav('learn', 'done', true);
+  const p = $('prev'); if (p) p.onclick = goPrev;
+}
+function goPrev() { const s = ST.session; s.back = true; ST.view.scrollTop = 0; track('study_back', {}); if (R.sub === 'session') renderSession(); else nav('learn', 'session', true); }
+const SAID = { yes: 'סימנת: ידעתי', no: 'סימנת: לא ידעתי', known: 'סימנת: כבר מכיר', learn: 'בחרת: ללמוד' };
+function renderBack() {
+  const s = ST.session, L = s.last, e = L.item.e, cn = !!e.cn, said = L.type === 'mcq' && L.how === 'yes' ? 'ענית נכון' : L.type === 'mcq' && L.how === 'no' ? 'ענית לא נכון' : SAID[L.how];
+  ST.view.innerHTML = '<div class="row between"><span class="small muted">הכרטיס הקודם</span><button class="link" id="fwd">המשך</button></div>' +
+    '<div class="progress"><i style="width:' + Math.round(L.pos / L.queue.length * 100) + '%"></i></div><section class="card" id="bcard"><span class="tag" id="said">' + said + '</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>' +
+    (cn ? '<div class="answer">' + esc(e.s) + '</div>' + explainHtml(e) : ansHtml(e, 'he') + srcHtml(e) + exHtml(e, 2)) +
+    (L.type === 'intro' ? '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד ' + (cn ? 'אותו' : 'אותה') + '</button></div>'
+      : '<div class="two"><button class="btn bad" id="no">לא ידעתי</button><button class="btn good" id="yes">ידעתי</button></div><div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>') + '</section>' +
+    '<p class="small muted center">תשובה חדשה תחליף את הקודמת. "המשך" משאיר אותה כמו שהיא.</p>';
+  keepNext(); $('fwd').onclick = () => { s.back = false; ST.view.scrollTop = 0; renderSession(); };
+  ['known', 'learn', 'yes', 'no'].forEach(how => { const b = $(how); if (b) b.onclick = () => redo(how); });
+}
+function redo(how) {
+  const s = ST.session, L = s.last; s.back = false; ST.view.scrollTop = 0;
+  if (how !== L.how) {
+    const cur = s.queue[s.pos];   /* the card that was open stays as it was, unless the new answer put another one in its place */
+    pullTabs(); takeBack(S, L.was, Date.now());
+    Object.assign(s, { queue: L.queue.slice(), pos: L.pos, right: L.right, wrong: L.wrong, missed: L.missed.slice(), review: null });
+    give(L.item, how, L.type); L.how = how; s.pos++;
+    if (s.queue[s.pos] !== cur) { s.mode = null; s.q = null; s.stage = 'ask'; s.picked = null; }
+  }
+  renderSession();
+}
+function apply(item, ok, recall) {
   const s = ST.session;
   noteAnswer(item.e, ok);
-  if (!(s.kind === 'free' && ok)) grade(item.e, ok, s.mode && s.mode.type === 'flip'); else save();
+  if (!(s.kind === 'free' && ok)) grade(item.e, ok, recall); else save();
   if (ok) s.right++; else { s.wrong++; if (s.missed.indexOf(item.e) < 0) s.missed.push(item.e); }
 }
 /* the end of a round: what was marked as not known comes back once, as a question with four answers.
@@ -386,13 +459,13 @@ function renderSessionReview() {
   const s = ST.session, r = s.review, q = r.qs[r.pos];
   if (!q) { nav('learn', 'done', true); return; }
   const shown = r.stage === 'shown';
-  ST.view.innerHTML = '<div class="row between"><span class="small muted">חזרה על מה שלא ידעת: ' + (r.pos + 1) + ' מתוך ' + r.qs.length + '</span><button class="link" id="quit">סיום</button></div>' +
+  ST.view.innerHTML = '<div class="row between"><span class="small muted">חזרה על מה שלא ידעת: ' + (r.pos + 1) + ' מתוך ' + r.qs.length + '</span>' + headActs(s.last && !r.pos && !shown) + '</div>' +
     '<div class="progress"><i style="width:' + Math.round(r.pos / r.qs.length * 100) + '%"></i></div>' +
     '<section class="card">' + promptHtml(q, true) + optionsHtml(q, shown, r.picked, true) +
     (shown ? afterHtml(q.e) + '<button class="btn wide" id="next">' + (r.pos + 1 < r.qs.length ? 'הבא' : 'לסיכום') + '</button>' : '') + '</section>';
-  $('quit').onclick = () => nav('learn', 'done', true);
+  bindHead();
   ST.view.querySelectorAll('.opt').forEach(b => { b.onclick = () => {
-    r.picked = +b.dataset.i; r.stage = 'shown'; if (q.opts[r.picked] === q.e) r.right++;
+    s.last = null; r.picked = +b.dataset.i; r.stage = 'shown'; if (q.opts[r.picked] === q.e) r.right++;
     renderSessionReview();
     const ex = ST.view.querySelector('.explain, .answer'); if (ex && ex.scrollIntoView) ex.scrollIntoView({ block: 'nearest' });
   }; });
@@ -411,9 +484,11 @@ function renderSessionDone() {
     (n ? '<p class="muted small">ערכים שטעית בהם יחזרו בסבבים הבאים, ונכנסו לרשימת הטעויות החוזרות.</p>' : '') +
     (more ? '<p id="done-rest">' + (w.due && w.fresh ? 'נשארו להיום ' + w.all + ': ' + w.due + ' לחזרה ו־' + w.fresh + ' חדשים' :
       w.all === 1 ? 'נשאר להיום עוד ערך אחד' : 'נשארו להיום עוד ' + w.all + ' ערכים') + '.</p>' : '') +
+    (s.last && !s.queue[s.pos] ? '<button class="link" id="prev">חזרה לכרטיס האחרון</button>' : '') +
     doneButtons(pr ? 'להמשך ההכנה (' + pr + ')' : more ? 'לסבב הבא (' + w.round + ')' : 'עוד סיבוב', n) + '<button class="link" id="home">חזרה למסך הלימוד</button></div>';
   $('again').onclick = () => { if (pr) { startPrep(...s.prep); return; } if (s.list) { startSession(s.kind, s.list.map(e => ({ e, isNew: !S.prog[pid(e)] }))); return; } const k = s.kind === 'due' ? undefined : s.kind; startSession(k); };
   const mb = $('mist'); if (mb) mb.onclick = () => nav('learn', 'review');
+  const pv = $('prev'); if (pv) pv.onclick = goPrev;
   $('home').onclick = () => { ST.session = null; goBack(); };
 }
 function renderLearnReview() {
@@ -429,8 +504,8 @@ function doneButtons(againLabel, n) {
     (n ? '<button class="btn ghost wide" id="mist">מעבר על הטעויות (' + n + ')</button>' : '<p class="muted small">בלי טעויות בסיבוב הזה.</p>');
 }
 function reviewHtml(ms) {
-  return '<div class="review">' + ms.map(m => '<div><b>' + esc(m.e.w) + '</b><br><span>' + esc(m.e.cn ? m.e.s : gloss(m.e)) + '</span>' +
-    (m.picked ? '<br><span class="small muted">בחרת: ' + esc(m.picked) + '</span>' : '') +
+  return '<div class="review">' + ms.map(m => '<div><b>' + esc(m.e.w) + '</b><br><span>' + esc(m.e.cn ? m.e.s : strokes(mainTxt(m.e))) + '</span>' +
+    (m.picked ? '<br><span class="small muted">בחרת: ' + esc(m.e.cn ? m.picked : strokes(m.picked)) + '</span>' : '') +
     '<br><span class="src">' + esc(m.e.cn ? cSource(m.e) : countLine(m.e) + ' · לראשונה ב' + dafName(m.e.a)) + '</span></div>').join('') + '</div>';
 }
 
@@ -444,7 +519,7 @@ function coreOf(list) {
 function dayNum(s) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / 86400000) : null; }
 function bestRun(list) { return dayRuns((list || []).map(dayNum).filter(Number.isInteger)).best; }
 function openMyProgress() {
-  const core = D.slice(0, CORE_N), c = coreOf(core), sd = dayRuns(studyDays()), B = S.best || {};
+  const core = CORE, c = coreOf(core), sd = dayRuns(studyDays()), B = S.best || {};
   const xi = streakInfo(S.settings.xwDays), wi = streakInfo(S.settings.wdDays), xb = bestRun(S.settings.xwDays), wb = bestRun(S.settings.wdDays);
   const pc = n => (c.total ? n / c.total * 100 : 0).toFixed(1);
   const days = n => n === 1 ? 'יום אחד' : n + ' ימים';
@@ -478,14 +553,14 @@ function openMyProgress() {
 }
 /* the words of one chapter: known, being learned and new, and a round of them (the range of "מה מתרגלים" moves to the chapter) */
 function openPkWords(k) {
-  const l = D.slice(0, CORE_N).filter(e => e.pk === k), r = coreOf(l);
+  const l = CORE.filter(e => e.pk === k), r = coreOf(l);
   const mark = e => isKnown(e) ? '<i class="mk k" aria-label="בשליטה">✓</i>' : S.prog[pid(e)] ? '<i class="mk l" aria-label="בלמידה">•</i>' : '<i class="mk n" aria-label="חדשה"></i>';
   openSheet('<div class="row between shead" id="mpk-head"><h2>פרק ' + ordPk(k) + ': ' + esc(PEREKS[k][0]) + '</h2><button class="link" id="mpk-back">חזרה</button></div>' +
     '<p class="small muted">' + r.known + ' בשליטה, ' + r.learning + ' בלמידה, ' + r.fresh + ' חדשות</p>' +
     '<button class="btn wide" id="mpk-go">תרגול מילות הפרק</button>' +
-    '<div class="review prep mpwords">' + l.map(e => '<div>' + mark(e) + '<b>' + vw(e) + '</b><span class="pg">' + esc(gloss(e)) + '</span></div>').join('') + '</div>');
+    '<div class="review prep mpwords">' + l.map(e => '<div>' + mark(e) + '<b>' + vw(e) + '</b><span class="pg">' + esc(glossTxt(e)) + '</span></div>').join('') + '</div>', false, null, () => openMyProgress());
   $('mpk-back').onclick = () => openMyProgress();
   $('mpk-go').onclick = () => { closeSheet(); SC.kind = 'words'; SC.by = 'perek'; SC.pereks = [k]; saveSc(); track('my_progress_chapter', { pk: k + 1 }); startSession(); };
 }
 
-export { dayOf, doneButtons, gem, openMyProgress, groupQueue, holdLabel, keepNext, openPrep, pickMode, planMode, renderLearn, renderLearnReview, renderMore, renderSession, renderSessionDone, reviewHtml, studyMode, xwStreak, xwStreakInfo };
+export { bindDaily, dailyCardHtml, prepAt, dayOf, doneButtons, gem, openMyProgress, groupQueue, holdLabel, keepNext, openPrep, pickMode, planMode, renderLearn, renderLearnReview, renderMore, renderSession, renderSessionDone, reviewHtml, studyMode, xwStreak, xwStreakInfo };

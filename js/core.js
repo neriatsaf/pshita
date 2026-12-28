@@ -66,6 +66,22 @@ function gradeProg(p, ok, recall, t, F, mode) {
   return p;
 }
 
+/* ---------- an answer given again (2.1.0) ---------- */
+/* "הקודם" in a round shows the card before once more. Nothing changes until another answer is given; then the entry goes back to what
+   it was before the first answer (answerOf), and the new answer is counted on that, so the card is counted once.
+   ev.p[key], the moment of it, tells the cloud merge that the first answer does not count (sync.js) */
+const copy = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+function answerOf(s, k) { return { k, prog: copy(s.prog[k]), miss: s.miss[k] }; }
+/* was: answerOf before the first answer, with after: the record the first answer left. A record that is another one by now (a
+   review on another device came in between) is not thrown away. ms: the moment now */
+function takeBack(s, was, ms) {
+  const k = was.k, on = was.miss !== undefined;
+  if (same(s.prog[k], was.after)) { if (was.prog) s.prog[k] = copy(was.prog); else delete s.prog[k]; }
+  if (!s.ev || typeof s.ev !== 'object') s.ev = {};
+  if (s.miss[k] !== was.miss) { if (on) s.miss[k] = was.miss; else delete s.miss[k]; (s.ev.m = s.ev.m || {})[k] = on ? ms : -ms; }
+  const p = s.ev.p = s.ev.p || {}; p[k] = Math.max(ms, (p[k] || 0) + 1);
+}
+
 /* ---------- the round of the daily study (2.0.5) ---------- */
 /* one round holds at most 30 entries. The reviews that are due come first, the most urgent of them at the head, and new entries
    take the places that are left; what found no place simply waits for the next round (nothing about it is changed) */
@@ -190,6 +206,7 @@ function carryRenames(s, aliases) {
       if (x && (!y || x.t > y.t)) { if (x.on) m[to] = m[from]; else delete m[to]; if (x.t) ev[to] = x.on ? x.t : -x.t; }
       if (from in m || from in ev) { delete m[from]; delete ev[from]; changed = true; }
     }
+    const again = s.ev && s.ev.p; if (again && again[from]) { again[to] = Math.max(again[from], again[to] || 0); delete again[from]; changed = true; }
   }
   return changed;
 }
@@ -209,7 +226,7 @@ function joinTabs(base, mine, theirs, merge) {
   if (g(M) !== g(B)) return Object.assign({}, newer);
   if (!T.tabs) return merge ? Object.assign({}, M, merge(M, T)) : Object.assign({}, M);
   const out = Object.assign({}, M, { onboarded: !!(M.onboarded || T.onboarded), schemaVersion: Math.max(M.schemaVersion || 1, T.schemaVersion || 1), at: Math.max(at(M), at(T)), ev: {} });
-  const part = () => ({ prog: {}, best: {}, settings: {}, edits: {}, fav: {}, miss: {}, ev: { f: {}, m: {}, e: {} } }), pn = part(), po = part(), clash = [];
+  const part = () => ({ prog: {}, best: {}, settings: {}, edits: {}, fav: {}, miss: {}, ev: { f: {}, m: {}, e: {}, p: {} } }), pn = part(), po = part(), clash = [];
   const put = (m, k, v) => { if (v !== undefined) m[k] = v; };
   /* kind: a map whose additions and removals carry their moment (S.ev), so the two move together */
   for (const [key, kind] of [['prog'], ['best'], ['settings'], ['edits', 'e'], ['fav', 'f'], ['miss', 'm']]) {
@@ -220,11 +237,15 @@ function joinTabs(base, mine, theirs, merge) {
       const only = eq(m, ev(M), t, ev(T)) || eq(t, ev(T), b, ev(B)) ? M : eq(m, ev(M), b, ev(B)) ? T : null;
       if (only) { put(res, k, o(only[key])[k]); if (kind) put(rev, k, ev(only)[k]); continue; }
       clash.push([key, k, kind]);
+      if (key === 'prog') { put(pn.ev.p, k, o(o(newer.ev).p)[k]); put(po.ev.p, k, o(o(older.ev).p)[k]); }
       put(pn[key], k, o(newer[key])[k]); put(po[key], k, o(older[key])[k]);
       if (kind) { put(pn.ev[kind], k, ev(newer)[k]); put(po.ev[kind], k, ev(older)[k]); }
     }
     out[key] = res; if (kind && Object.keys(rev).length) out.ev[kind] = rev;
   }
+  /* the answers that were given again (ev.p, sync.js): the later moment of the two */
+  const pm = o(o(M.ev).p), pt = o(o(T.ev).p), again = Object.assign({}, pm); for (const k in pt) again[k] = Math.max(pt[k] || 0, again[k] || 0);
+  if (Object.keys(again).length) out.ev.p = again;
   if (clash.length) {
     const r = merge ? merge(pn, po) : pn;
     for (const [key, k, kind] of clash) { put(out[key], k, o(r[key])[k]); if (kind) { const v = o(o(r.ev)[kind])[k]; if (v !== undefined) (out.ev[kind] = out.ev[kind] || {})[k] = v; } }
@@ -298,4 +319,4 @@ function quizTally(z, ok) {
   return z;
 }
 
-export { INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRound, dayRunsAt, fsrsState, gradeProg, joinTabs, learnedCount, learnedRange, locMineDaf, locPerekPassages, pickFresh, PREP_MAX, prepWords, pushRecent, quizTally, readBackup, RECENT_MAX, ROUND, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf, urgency };
+export { answerOf, takeBack, INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRound, dayRunsAt, fsrsState, gradeProg, joinTabs, learnedCount, learnedRange, locMineDaf, locPerekPassages, pickFresh, PREP_MAX, prepWords, pushRecent, quizTally, readBackup, RECENT_MAX, ROUND, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf, urgency };

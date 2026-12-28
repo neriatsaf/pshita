@@ -1,6 +1,6 @@
 /* פשיטא: the data of the dictionary, the saved state (aramit-shabbat-v1), helpers, spaced study (FSRS through fsrs.js),
    distractors, what to practise, progress, and the data files loaded after the first screen (LAZY) */
-import { askGloss, norm, plainGloss, stripPrefix } from './rules.js';
+import { cardOf, cutOut, norm, splitGloss, stripPrefix } from './rules.js';
 import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, dayNum, dayRunsAt, fsrsState, gradeProg, joinTabs, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems, restoreTq } from './quiz.js';
@@ -13,7 +13,7 @@ import { R, layerOff, layerOn } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.0.6';
+const VERSION = '2.1.0';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -176,6 +176,10 @@ const BYID = new Map(); D.forEach(e => BYID.set(e.w, e)); CN.forEach(c => BYID.s
 /* glossPure: while the daily crossword is built, personal edits are set aside so every device builds the same board */
 ST.glossPure = false;
 function gloss(e) { return (!ST.glossPure && S.edits[pid(e)]) || e.m0; }
+/* separate meanings stand apart with a stroke on the screen, as the two readings of a word do (owner, 28.12.2026: "עדיף /"). The data,
+   the edits and everything that splits a meaning keep the ";", and so does a ";" inside brackets. The stroke stays at the end of its line */
+function strokes(t) { return String(t).replace(/\s*;\s*(?![^(]*\))/g, '\u00a0/ '); }
+function glossTxt(e) { return e.cn || e.xe || e.bk ? gloss(e) : strokes(gloss(e)); }
 /* the bank of repeated mistakes: an entry goes in on a wrong answer and leaves after two right answers in a row */
 function noteAnswer(e, ok) { const k = pid(e); markStudyDay(); if (!ok) { S.miss[k] = 2; markEv('miss', k, true); } else if (S.miss[k]) { if (--S.miss[k] <= 0) { delete S.miss[k]; markEv('miss', k, false); } } }
 /* the moment a favourite, a mistake or an edited gloss came in (on) or went out, for the cloud merge (S.ev, sync.js) */
@@ -208,34 +212,55 @@ function srcHtml(e) { return e.cn ? '' : '<span class="src">' + esc(countLine(e)
    sentence from the Gemara with the entry marked, and its place. Row: [text, page (0 is ב ע"א), segment of Sefaria,
    the places of the marked words, cut (1 the start was cut, 2 the end, 3 both)]. Until the file arrives an empty box
    stands in its place, and fillEx fills every such box once it is there */
+/* the names come after the first sentence on screen, and fill it again; without them (offline on a first visit) the sentence is plain text */
+let nmOn = false;
+function nmRow(key) {
+  if (window.ENCON) return window.ENCON.x[key] || [];
+  if (!nmOn) { nmOn = true; loadScript('enc/on.js', 'low').then(() => { document.querySelectorAll('.ctx[data-ex]').forEach(el => { const e = D[+el.dataset.ex]; if (el.firstChild && exRow(e)) el.innerHTML = exInner(e, exAll(el)); }); }, () => { nmOn = false; }); }
+  return [];
+}
 /* examples.js comes through the shared loader of the data files (need, see LAZY) */
 function loadExamples() { return need(['examples']).then(() => { if (!window.EXAMPLES) throw new Error('empty'); return window.EXAMPLES; }); }
 function exRow(e) { const X = window.EXAMPLES; return e && !e.cn && !e.ext && X && Array.isArray(X[e.i]) ? X[e.i] : null; }
-function exLine(r) {
-  const at = new Set(r[3] || []), cut = r[4] | 0;
-  const txt = String(r[0]).split(' ').map((w, i) => at.has(i) ? '<mark>' + esc(w) + '</mark>' : esc(w)).join(' ');
+/* key: the sentence in ENCON.x (enc/on.js, 2.1.0): the names of Sages that have an entry in the encyclopedia, each a button that opens the short overview
+   (dict.js). The letters before a name (ד, ל) stay outside it */
+function exLine(r, key) {
+  const at = new Set(r[3] || []), cut = r[4] | 0, ws = String(r[0]).split(' '), names = nmRow(key);
+  const word = (i, from) => { const t = esc(ws[i].slice(from || 0)); return at.has(i) ? '<mark>' + t + '</mark>' : t; };
+  let txt = '';
+  for (let i = 0; i < ws.length; i++) {
+    const nm = names.find(x => x[0] === i); if (i) txt += ' ';
+    if (!nm) { txt += word(i); continue; }
+    txt += esc(ws[i].slice(0, nm[3] || 0)) + '<button class="ename" data-name="' + esc(nm[2]) + '">' + ws.slice(i, i + nm[1]).map((w, k) => word(i + k, k ? 0 : nm[3])).join(' ') + '</button>'; i += nm[1] - 1;
+  }
   return '<p class="ctxt">' + (cut & 1 ? '...' : '') + txt + (cut & 2 ? '...' : '') + '</p>' +
-    '<span class="src">מסכת שבת, ' + dafName(r[1]) + '</span> ' + sfLink(sfPage(r[1]) + '.' + ((r[2] | 0) + 1));
+    '<span class="csrc"><span class="src">מסכת שבת, ' + dafName(r[1]) + '</span> ' + sfLink(sfPage(r[1]) + '.' + ((r[2] | 0) + 1)) + '</span>';
 }
 /* an entry with more than one meaning (EX_SENSES in the same file, 1.19.1): [[meaning], [meaning, row], ...], the first goes with the
-   entry's own row. The dictionary shows a sentence for each meaning, a study card and the Wordle the first one; the meaning is
-   written above its sentence in both */
+   entry's own row. The dictionary shows a sentence for each meaning (all: true), a card of the study the first one (all: 2,
+   from 2.1.0) with the rest folded under it, the Wordle the first one; the meaning is written above its sentence, but for the one main meaning of a card */
 function exInner(e, all) {
-  const r = exRow(e), L = (window.EX_SENSES || {})[e.i], sense = m => '<b class="csense">' + esc(m) + '</b>';
+  const r = exRow(e), sense = m => '<b class="csense">' + esc(m) + '</b>';
   const head = '<span class="label">בגמרא</span>';
-  if (!Array.isArray(L) || !L.length) return head + exLine(r);
-  if (!all || L.length === 1) return head + sense(L[0][0]) + exLine(r);
-  return head + L.map(x => '<div class="cone">' + sense(x[0]) + exLine(x[1] || r) + '</div>').join('');
+  /* the sentences of the main meaning first; on a study card the first one is open, so that the answer buttons stay on the screen. row: the first of the list has the entry's own row */
+  const c = card(e), isMain = t => c.main.some(m => (m.t + (m.note ? ' (' + m.note + ')' : '')).startsWith(t) || t.startsWith(m.t)), L0 = (window.EX_SENSES || {})[e.i];
+  const all1 = Array.isArray(L0) ? L0.map((x, k) => ({ t: x[0], row: x[1] || r, key: x[1] ? e.i + ':' + k : e.i, main: isMain(x[0]) })) : [], L = all1.filter(x => x.main).concat(all1.filter(x => !x.main));
+  if (!L.length) return head + exLine(r, e.i);
+  const nMain = L.filter(x => x.main).length, one = x => '<div class="cone">' + (all === 2 && x.main && nMain === 1 ? '' : sense(x.t)) + exLine(x.row, x.key) + '</div>';
+  if (!all) return head + sense(L[0].t) + exLine(L[0].row, L[0].key);
+  const rows = L.map(one), n = all === 2 ? 1 : rows.length, more = rows.slice(n);
+  return head + rows.slice(0, n).join('') + (more.length ? '<details class="cmore"><summary>' + (more.length === 1 ? 'דוגמה לפירוש נוסף' : 'דוגמאות לעוד ' + more.length + ' פירושים') + '</summary>' + more.join('') + '</details>' : '');
 }
+function exAll(el) { return el.dataset.exall === '2' ? 2 : !!el.dataset.exall; }
 function exHtml(e, all) {
   if (!e || e.cn || e.ext) return '';
-  const at = '<div class="ctx" data-ex="' + e.i + '"' + (all ? ' data-exall="1"' : '');
+  const at = '<div class="ctx" data-ex="' + e.i + '"' + (all ? ' data-exall="' + (all === 2 ? 2 : 1) + '"' : '');
   if (exRow(e)) return at + '>' + exInner(e, all) + '</div>';
   if (!window.EXAMPLES) loadExamples().then(fillEx).catch(() => { /* offline on a first visit: the card stays without it */ });
   return at + ' hidden></div>';
 }
 function fillEx() {
-  document.querySelectorAll('.ctx[data-ex]').forEach(el => { if (el.firstChild) return; const e = D[+el.dataset.ex]; if (exRow(e)) { el.innerHTML = exInner(e, !!el.dataset.exall); el.hidden = false; } });
+  document.querySelectorAll('.ctx[data-ex]').forEach(el => { if (el.firstChild) return; const e = D[+el.dataset.ex]; if (exRow(e)) { el.innerHTML = exInner(e, exAll(el)); el.hidden = false; } });
   keepNext();
 }
 /* the vowel points (2.0, nikud.js): NIKUD holds for every entry its reading, or [[meaning, reading], ...] when the word is read
@@ -247,39 +272,63 @@ function nkRow(e) { return e && !e.cn && window.NIKUD ? window.NIKUD[e.i] || 0 :
 function nkText(e) { const r = nkRow(e); return !r ? e.w : typeof r === 'string' ? r : r.map(x => x[1]).join(' / '); }
 let nkOn = false;
 function nkWait() { if (nkOn) return; nkOn = true; need(['nikud']).then(fillNk).catch(() => { nkOn = false; /* offline on a first visit: the words stay plain */ }); }
-/* a word with its points, as HTML */
-function vw(e) {
-  if (e.cn || window.NIKUD) return esc(nkText(e));
-  nkWait(); return '<span data-nk="' + e.i + '">' + esc(e.w) + '</span>';
+/* the card of an entry (2.1.0, cardOf in rules.js): its short main meaning, the readings that go with it, and the small lines under it. A meaning that the reader wrote
+   is shown whole */
+function card(e) {
+  const g = gloss(e), n = nkRow(e); if (e._c && e._cg === g && e._cn === n) return e._c;
+  e._cg = g; e._cn = n; return (e._c = cardOf(e.w, g, n, (window.MAINS || {})[e.w], g !== e.m0, e.v));
 }
-/* a word that is read in two ways: which reading goes with which meaning */
-function nkInner(r) { return r.map(x => '<span><b>' + esc(x[1]) + '</b>: ' + esc(x[0]) + '</span>').join(''); }
-function nkHtml(e) {
-  const r = nkRow(e);
-  if (Array.isArray(r)) return '<div class="nkways">' + nkInner(r) + '</div>';
-  return e.cn || window.NIKUD ? '' : '<div class="nkways" data-nkways="' + e.i + '" hidden></div>';
+/* the main meaning with its notes, a definition of the personal crossword */
+function defTxt(e) { return e.bk ? gloss(e) : card(e).main.map(m => m.t + (m.note ? ' (' + m.note + ')' : '')).join('; '); }
+const mainTxt = e => card(e).main.map(m => m.t).join('; ');
+/* the readings a card shows: a rare one waits below with its meaning */
+function cardWord(e) { const c = card(e); return c.ways.length ? c.ways.join(' / ') : nkText(e); }
+/* a word with its points, as HTML; study: as a card shows it */
+function vw(e, study) {
+  if (e.cn) return esc(e.w);
+  if (window.NIKUD) return esc(study ? cardWord(e) : nkText(e));
+  nkWait(); return '<span data-nk="' + e.i + '"' + (study ? ' data-study' : '') + '>' + esc(e.w) + '</span>';
+}
+/* the answer of a card. how: 'he' the main meaning (each reading beside its own when there are two), 'w' the word, when the question was the meaning and stays above,
+   'both' the word and the meaning in one line. Under it, small, each on its line: what the question left out, the other meanings, the phrases */
+const notes = m => esc(m.t) + (m.note ? ' <small>(' + esc(m.note) + ')</small>' : '');
+const lineHtml = x => '<span>' + (x.k ? '<b' + (x.nk ? ' class="nk"' : '') + '>' + esc(x.kn || x.k) + '</b>: ' : '') + esc(strokes(x.t)) + '</span>';
+function ansInner(e, how) {
+  const c = card(e), two = c.ways.length > 1, out = [];
+  if (how === 'w') out.push('<div class="answer"><span class="word md">' + vw(e, true) + '</span></div>');
+  else if (two) out.push('<div class="answer ways">' + c.ways.map(n => '<span><b class="nk">' + esc(n) + '</b>: ' + c.main.filter(m => m.nk === n).map(notes).join('\u00a0/ ') + '</span>').join('') + '</div>');
+  else out.push('<div class="answer">' + (how === 'both' ? vw(e, true) + ': ' : '') + c.main.map(notes).join('\u00a0/ ') + '</div>');
+  const more = (how === 'w' ? c.ask.left.filter(Boolean).map(t => ({ k: '', t })) : []).concat(c.more);
+  return out.join('') + (more.length ? '<div class="cmeans">' + more.map(lineHtml).join('') + '</div>' : '');
+}
+function ansHtml(e, how) { const h = ansInner(e, how); return window.NIKUD ? h : '<div class="cans" data-cans="' + e.i + '" data-how="' + how + '">' + h + '</div>'; }
+/* a word in the dictionary, open: all its meanings, each reading beside its own */
+function meansHtml(e) {
+  const g = gloss(e), c = cardOf(e.w, g, nkRow(e), '', true), two = c.ways.length > 1;
+  const l = (two ? c.ways.map(n => ({ k: n, nk: true, t: c.main.filter(m => m.nk === n).map(m => m.t + (m.note ? ' (' + m.note + ')' : '')).join('; ') })) : c.main.map(m => ({ k: '', t: m.t + (m.note ? ' (' + m.note + ')' : '') }))).concat(c.more);
+  return '<span class="cmeans in">' + l.map(lineHtml).join('') + '</span>';
 }
 /* four words to choose from, with their points (2.0.6, the daily study). A word with two readings that stands alone among words of one
    reading would stand out, right or wrong, so until the answer it shows its first reading only */
-function nkFirst(e) { const r = nkRow(e); return Array.isArray(r) ? r[0][1] : nkText(e); }
+function nkFirst(e) { const c = card(e); return c.ways[0] || nkText(e); }
 function vwOpts(opts, shown) {
-  const one = !shown && opts.filter(o => Array.isArray(nkRow(o))).length === 1;
-  return opts.map(o => !one || o.cn || !window.NIKUD ? vw(o) : esc(nkFirst(o)));
+  const one = !shown && opts.filter(o => !o.cn && card(o).ways.length > 1).length === 1;
+  return opts.map(o => !one || o.cn || !window.NIKUD ? vw(o, true) : esc(nkFirst(o)));
 }
 function fillNk() {
   document.querySelectorAll('.opts').forEach(box => {   /* the points came after the question was drawn */
     const els = [...box.querySelectorAll('.opt:not([disabled]) [data-nk]')]; if (!els.length) return;
     vwOpts(els.map(el => D[+el.dataset.nk]), false).forEach((h, i) => { els[i].innerHTML = h; els[i].removeAttribute('data-nk'); }); });
-  document.querySelectorAll('[data-nk]').forEach(el => { el.textContent = nkText(D[+el.dataset.nk]); el.removeAttribute('data-nk'); });
-  document.querySelectorAll('[data-nkways]').forEach(el => { const r = nkRow(D[+el.dataset.nkways]); if (Array.isArray(r)) { el.innerHTML = nkInner(r); el.hidden = false; } el.removeAttribute('data-nkways'); });
+  document.querySelectorAll('[data-nk]').forEach(el => { const e = D[+el.dataset.nk]; el.textContent = 'study' in el.dataset ? cardWord(e) : nkText(e); el.removeAttribute('data-nk'); });
+  document.querySelectorAll('[data-cans]').forEach(el => { el.outerHTML = ansInner(D[+el.dataset.cans], el.dataset.how); });
+  document.querySelectorAll('[data-means]').forEach(el => { el.outerHTML = meansHtml(D[+el.dataset.means]); });
 }
 /* what is shown once an answer is given: the entry and its meaning, and for a concept the full explanation with its source */
-function afterHtml(e) { return e.cn ? '<div class="answer">' + esc(e.w) + ': ' + esc(e.s) + '</div>' + explainHtml(e) : '<div class="answer">' + vw(e) + ': ' + esc(gloss(e)) + '</div>' + nkHtml(e) + srcHtml(e) + exHtml(e); }
+function afterHtml(e) { return e.cn ? '<div class="answer">' + esc(e.w) + ': ' + esc(e.s) + '</div>' + explainHtml(e) : ansHtml(e, 'both') + srcHtml(e) + exHtml(e, 2); }
 function short(e) {
   if (e.cn) return e.s;
-  let g = noParens(gloss(e));
-  if (g.length > 44) { const k = g.indexOf(';'); if (k > 6) g = g.slice(0, k); }
-  return g || gloss(e);
+  if (e.bk || e.xe) return noParens(gloss(e)) || gloss(e);
+  return noParens(mainTxt(e)) || mainTxt(e);
 }
 /* one place that decides which wording of a meaning each part of the app shows, from the one store of data:
    dictionary, study : the full meaning of data.js, with its brackets and every sense
@@ -297,11 +346,12 @@ function getGlossForMode(e, mode) {
   const full = e.cn || e.xe ? e.s : gloss(e);
   if (mode === 'dictionary' || mode === 'study') return full;
   if (mode === 'crossword') return (typeof xwOv === 'function' && xwOv(e)) || (e.cn || e.xe ? e.s : short(e));
-  const plain = e.cn || e.xe ? noParens(full) || full : plainGloss(e.w, full, noParens(full));
+  /* an answer to choose stands beside its word: without what gives it away, and without the notes in brackets */
+  const plain = e.cn || e.xe || e.bk ? noParens(full) || full : noParens(card(e).ask.t) || mainTxt(e);
   if (mode === 'quiz') return plain;
   /* speed, pairs */
   let t = plain;
-  const k = t.indexOf(';'); if (k > 0) t = t.slice(0, k).trim();
+  const k = t.indexOf(';'); if (k > 0 && t.length > CARD_MAX) t = t.slice(0, k).trim();
   if (t.length > 22) { const o = typeof xwOv === 'function' && xwOv(e); if (o) { const c = noParens(o).replace(XW_TAILS, '').trim(); if (c && c.length < t.length) t = c; } }
   if (t.length > CARD_MAX) { const m = t.search(/[,:]/); if (m >= 4 && m <= CARD_MAX) t = t.slice(0, m).trim(); }
   if (t.length > CARD_MAX) { const cut = t.slice(0, CARD_MAX - 1), sp = cut.lastIndexOf(' '); t = (sp >= 8 ? cut.slice(0, sp) : cut).trim() + '…'; }
@@ -460,8 +510,8 @@ function ordPk(k) { return ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'
 function cSource(c) { return (c.mi ? 'משנה' : 'גמרא') + ', ' + dafName(c.a) + ', פרק ' + ordPk(c.pk) + ' (' + PEREKS[c.pk][0] + ')'; }
 function altLine(e) { return e.v.length ? 'נכתב גם: ' + e.v.join(', ') : ''; }
 function countLine(e) {
-  if (e.x) return 'הצורה הכתובה מופיעה ' + e.c + ' פעמים במסכת, כולל שימושים אחרים שלה';
-  return (e.c === 1 ? 'פעם אחת' : e.c === 2 ? 'פעמיים' : e.c + ' פעמים') + ' במסכת' + (e.ext ? ', במשנה ובגמרא' : '');
+  /* e.x: the count is of the written form, with its other uses (2.1.0: one short line) */
+  return (e.c === 1 ? 'פעם אחת' : e.c === 2 ? 'פעמיים' : e.c + ' פעמים') + (e.x ? ', בכל השימושים' : ' במסכת' + (e.ext ? ', במשנה ובגמרא' : ''));
 }
 let toastTimer = null;
 /* a text box as tall as its text (2.0.3, owner): one line when it is empty, taller with the text, and from the max-height of style.css on it scrolls inside.
@@ -520,7 +570,7 @@ function markKnown(e) { const t = today(); S.prog[pid(e)] = { b: KNOWN_BOX, d: t
 /* 1.19: an entry the reader put into the reviews by hand (the translation box): due today, with u on it, so it comes up in the
    daily round also when it is outside "מה מתרגלים" (extraDue) */
 function addReview(e) { const t = today(); if (S.prog[pid(e)]) return; S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t, u: 1 }; save(); }
-function extraDue(list) { const has = new Set(list); return D.concat(CN).filter(e => { const p = S.prog[pid(e)]; return p && p.u && p.d <= today() && !has.has(e); }); }
+function extraDue(list) { const has = new Set(list); return D.concat(CN).filter(e => { const p = S.prog[pid(e)]; return p && p.u && p.d <= today() && studyOk(e) && !has.has(e); }); }
 function stageName(e) {
   const p = S.prog[pid(e)]; if (!p) return e.cn ? 'עוד לא נלמד' : 'עוד לא נלמדה';
   if (p.d <= today()) return 'מחכה לחזרה, שלב ' + p.b + ' מתוך 6';
@@ -572,8 +622,11 @@ function tooClose(g1, g2) {
   return Math.max(x.length, y.length) >= 4 && lev(x, y) <= 2;
 }
 /* two entries may never be offered side by side when their Hebrew meaning is the same (אית and איכא, לית and ליכא) */
+/* a card shows its main meaning only, and the meaning on another card may be a rarer meaning of this word: any one in common counts */
+function senses(e) { const g = gloss(e); if (e._s && e._sg === g) return e._s; e._sg = g; return (e._s = new Set(splitGloss(e.w, g).own.flatMap(m => cutOut(m.t, ',').map(bare)))); }
+function sharesSense(x, y) { const a = senses(x); for (const t of senses(y)) if (a.has(t)) return true; return false; }
 function sameMeaning(x, y) {
-  return x === y || norm(gloss(x)) === norm(gloss(y)) || bare(short(x)) === bare(short(y)) || tooClose(short(x), short(y));
+  return x === y || norm(gloss(x)) === norm(gloss(y)) || bare(short(x)) === bare(short(y)) || tooClose(short(x), short(y)) || (!x.cn && !y.cn && sharesSense(x, y));
 }
 function pickDistinct(src, n) {
   const picked = [];
@@ -598,7 +651,7 @@ function distractors(e, tough) {
   return out;
 }
 function makeQuestion(e, tough) {
-  const rev = Math.random() < (tough ? 0.5 : 0.25);
+  const rev = Math.random() < (tough ? 0.5 : 0.25) && canAsk(e);
   const opts = shuffle([e].concat(distractors(e, tough)));
   return { e, rev, opts };
 }
@@ -622,20 +675,21 @@ function optionsHtml(q, shown, picked, nk) {
   return '<div class="opts">' + q.opts.map((o, i) => {
     let cls = 'opt' + (q.rev ? ' aram' : '') + (q.e.cn && !q.rev ? ' long' : '');
     if (shown) { if (o === q.e) cls += ' right'; else if (picked === i) cls += ' wrong'; }
-    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + (vws ? vws[i] : esc(q.rev ? o.w : askOf(o, getGlossForMode(o, q.gmode || 'quiz'), true))) + '</button>';
+    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + (vws ? vws[i] : esc(q.rev ? o.w : strokes(getGlossForMode(o, q.gmode || 'quiz')))) + '</button>';
   }).join('') + '</div>';
 }
 /* the meaning asked about on a turned card or a four-answer question (word to recall): as large as a word when it is
    short, smaller as it grows, so a long phrase still fits and the buttons stay on the screen (owner, 30.11.2026) */
 function revCls(t) { const n = String(t).length; return 'word rv' + (n <= 12 ? '' : n <= 26 ? ' md' : ' sm'); }
-/* the meaning as a question or an answer to choose shows it: without the word itself (askGloss in rules.js). The full one comes with the answer */
-function askOf(e, g, options) { return e.cn ? g : askGloss([e.w].concat(e.v || []), g, options); }
+/* the meaning as a question, never with the word in it; no text at all when nothing else is left (canAsk): such a card asks only from the word to the meaning */
+function askOf(e) { return e.cn ? e.s : strokes(card(e).ask.t); }
+function canAsk(e) { return !!askOf(e); }
 /* nk: the word stands with its vowel points (the daily study) */
 function promptHtml(q, nk) {
   if (q.e.cn) return q.rev ? '<span class="tag">איזה מושג מתאים להגדרה?</span><div class="' + revCls(q.e.s) + '">' + esc(q.e.s) + '</div>'
                            : '<span class="tag">' + esc(TOPICS[q.e.t]) + '</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + esc(q.e.w) + '</div>';
-  return q.rev ? (g => '<span class="tag">איזו מילה מתאימה לפירוש?</span><div class="' + revCls(g) + '">' + esc(g) + '</div>')(askOf(q.e, getGlossForMode(q.e, 'quiz')))
-               : '<span class="tag">מה הפירוש?</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + (nk ? vw(q.e) : esc(q.e.w)) + '</div>';
+  return q.rev ? (g => '<span class="tag">איזו מילה מתאימה לפירוש?</span><div class="' + revCls(g) + '">' + esc(g) + '</div>')(askOf(q.e))
+               : '<span class="tag">מה הפירוש?</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + (nk ? vw(q.e, true) : esc(q.e.w)) + '</div>';
 }
 function pool(scope, list) { list = list || D; return scope === 'learned' ? list.filter(e => S.prog[pid(e)]) : list; }
 function bindSeg(id, cb) { const el = $(id); if (!el) return; el.querySelectorAll('button').forEach(b => { b.onclick = () => cb(b.dataset.v); }); }
@@ -684,11 +738,16 @@ function inScope(e) {
 }
 /* kindOverride (1.18): the quiz keeps its own store (S.settings.qkind) and passes it here, so it never changes SC.kind of the learning screen */
 function kindList(kind) { kind = kind || SC.kind; return kind === 'words' ? D : kind === 'concepts' ? CN : D.concat(CN); }
-/* Hebrew words whose definition is the word itself teach no Aramaic: kept in the dictionary, never in study, the quiz or the games (24.11.2026) */
-const NO_STUDY = new Set(['חייב', 'מחייב']);
+/* words that are out of study, the quiz, the games and page prep, and stay in the search with whatever was saved of them. NOSTUDY in data.js: the ones the owner named
+   (חייב, 24.11.2026; ליה, מאי and the rest, 29.12.2026), NOSTUDY_HE: plain Hebrew (29.12.2026). A word taken off the list is studied again, from where it was */
+const NO_STUDY = new Set((window.NOSTUDY || []).concat(window.NOSTUDY_HE || []));
 function studyOk(e) { return e.cn || !NO_STUDY.has(e.w); }
-/* the size of the store as shown everywhere (dictionary, learn, quiz, settings): the entries that can be studied (owner, 30.11.2026) */
+/* the size of the store in study, the quiz and the progress: the entries that can be studied (owner, 30.11.2026) */
 const STUDY_N = D.filter(studyOk).length;
+/* the size of the dictionary, words out of study included (2.1.0). חייב and מחייב, whose definition is the word itself, were never counted */
+const dictOk = e => e.w !== 'חייב' && e.w !== 'מחייב', DICT_N = D.filter(dictOk).length;
+/* the chosen store as it is studied */
+const CORE = D.slice(0, CORE_N).filter(studyOk);
 function scopeItems(kindOverride) { return kindList(kindOverride).filter(e => studyOk(e) && inScope(e)); }
 function nWords(n) { return n === 1 ? 'מילה או ביטוי אחד' : n + ' מילים וביטויים'; }
 function nConcepts(n) { return n === 1 ? 'מושג אחד' : n + ' מושגים'; }
@@ -776,7 +835,7 @@ function scopeHtml(noKind, compact, kindOverride) {
   } else if (SC.by === 'topic') {
     sub = '<select id="sc-topic" aria-label="נושא"><option value="-1">כל הנושאים (' + CN.length + ')</option>' +
       TOPICS.map((t, k) => '<option value="' + k + '"' + (SC.topic === k ? ' selected' : '') + '>' + esc(t) + ' (' + CN.filter(c => c.t === k).length + ')</option>').join('') + '</select>';
-  } else if (SC.by === 'fav') sub = '<p class="small muted">ערכים שסימנת בכוכב במילון.</p>';
+  } else if (SC.by === 'fav') sub = '<p class="small muted">ערכים שסימנת בכוכב.</p>';
   else if (SC.by === 'miss') sub = '<p class="small muted">ערכים שטעית בהם בחידון, בלימוד או במשחקים. ערך יוצא מהרשימה אחרי שתי תשובות נכונות ברצף.</p>';
   if ((SC.by === 'perek' || SC.by === 'daf') && kind !== 'concepts' && compact)
     sub += '<div class="seg" id="sc-wm"><button data-v="any" aria-pressed="' + (SC.wmode !== 'first') + '">כל המופיעים</button><button data-v="first" aria-pressed="' + (SC.wmode === 'first') + '">רק לראשונה</button></div>';
@@ -876,4 +935,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { askOf, behind, bindFit, fitText, nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, openDpModal, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, sideways, optionsHtml, ordPk, pickDistinct, pullTabs, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, turned, turning, ver, sfLink, sfPage };
+export { CORE, DICT_N, dictOk, ansHtml, canAsk, defTxt, mainTxt, card, meansHtml, askOf, glossTxt, strokes, behind, bindFit, fitText, nkRow, vw, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, openDpModal, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, sideways, optionsHtml, ordPk, pickDistinct, pullTabs, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, turned, turning, ver, sfLink, sfPage };

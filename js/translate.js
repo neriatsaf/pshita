@@ -1,4 +1,4 @@
-/* פשיטא: the translation box (1.19), the third part of the dictionary tab: one box for a word, an expression, a concept or a
+/* פשיטא: the translation (1.19) of what is written in the box of the search tab (2.1.0; a box of its own until then): a word, an expression, a concept or a
    sentence, and under it every kind of answer that has something to say, in this order (owner, 22.12.2026):
    1. the source in the Talmud (from three words, when the text stands in one to three places): the literal translation taken
       out of the commentary of Rabbi Steinsaltz, the commentary itself and Rashi, each with a switch;
@@ -9,14 +9,14 @@
    The logic is in tr-core.js. On the first visit here the whole Talmud (www/gemara) is downloaded for offline use, with its
    progress on screen. Nothing that is typed leaves the device, unless the reader sends a report by mail */
 import { heSame, heWords, trKin, trOdd, trSage, litStart, litAsk, biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, inHebrew, inVerse, litParts, shasAt, shasPlace, shasSearch, shasStarts, trEnding, trIndex, trJoin, trKey, trKnow, trMaybeVerse, trNorm, trNot, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trVerse, trWords, verbPick, verbRead } from './tr-core.js';
-import { bindFit, fitText, need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
+import { glossTxt, need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
 import { termHits, termOf, termRole } from './terms.js';
 import { copyText } from './xw.js';
 import { openEntry, roleHtml } from './dict.js';
 
 /* the words that only whole phrases translate; the name changes with what is in it, and tools/make-forms.js writes it here */
-const FORMS = 'gemara/forms-66f266ce.js';
-const MAX = 1500, AUTO = 3, HIST = 20, OWN = 'תרגום:', EXAMPLES = ['היכי דמי', 'דעלך סני לחברך לא תעביד', 'בשלמא גזלן וירדן דקא חזי להו ומיאש'];
+const FORMS = 'gemara/forms-049c8a72.js';
+const MAX = 1500, AUTO = 3, HIST = 20, OWN = 'תרגום:';
 const tr = { q: '', open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, own: {}, wrong: '' };
 let view = null, seq = 0, words = null, terms = null, G = null, V = null, io = null, tracked = '', res = null;
 
@@ -308,7 +308,7 @@ function reviewHtml(e) { return S.prog[pid(e)] ? '<span class="small muted">' + 
 /* brief: the role is told in the section of the terms, and the card leaves it out */
 function entryHtml(e, brief) {
   const t = brief ? null : termOfEntry(e);
-  return '<div class="trentry"><div class="row between"><b>' + vw(e) + '</b>' + starHtml(e) + '</div><p>' + esc(gloss(e)) + '</p>' + (t ? roleHtml(t) : '') + '<span class="src">' + esc(e.cn ? cSource(e) : countLine(e)) + '</span>' +
+  return '<div class="trentry"><div class="row between"><b>' + vw(e) + '</b>' + starHtml(e) + '</div><p>' + esc(glossTxt(e)) + '</p>' + (t ? roleHtml(t) : '') + '<span class="src">' + esc(e.cn ? cSource(e) : countLine(e)) + '</span>' +
     '<div class="tracts">' + reviewHtml(e) + '<button class="link" data-entry="' + esc(pid(e)) + '">לערך במילון</button></div></div>';
 }
 function termsHtml(list) {
@@ -383,19 +383,10 @@ function placesHtml(r) {
 }
 
 /* ---------- the screen ---------- */
-function emptyHtml() {
-  return '<p class="small muted">' + (tr.q.trim() ? 'כתבו באותיות עבריות.' : 'מילה, ביטוי, מושג או משפט מכל הש"ס. אפשר גם להדביק, עם ניקוד או בלעדיו.') + '</p>' +
-    '<div class="chips">' + EXAMPLES.map(x => '<button class="chip" data-ex="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
-    (mem.hist.length ? '<section class="trhist" id="tr-hist"><div class="row between"><span class="label">תרגומים אחרונים</span><button class="link" id="tr-forget">ניקוי ההיסטוריה</button></div>' +
-      mem.hist.map((h, k) => '<button class="trh" data-hist="' + k + '"><b>' + esc(h.q) + '</b><span>' + esc(h.line) + '</span></button>').join('') + '</section>' : '');
-}
 function draw() {
   const box = view && view.querySelector('#tr-out'); if (!box || !box.isConnected) return;
   if (!res) {
-    box.innerHTML = emptyHtml();
-    box.querySelectorAll('[data-ex]').forEach(b => { b.onclick = () => put(b.dataset.ex); });
-    box.querySelectorAll('[data-hist]').forEach(b => { b.onclick = () => put(mem.hist[+b.dataset.hist].q); });
-    const f = $('tr-forget'); if (f) f.onclick = () => { mem.hist = []; keep(); draw(); toast('ההיסטוריה נמחקה'); };
+    box.innerHTML = '';
     return;
   }
   const r = res, found = r.cards.length > 0;
@@ -474,7 +465,7 @@ function remember() {
 }
 async function run() {
   const me = ++seq; if (!view || !view.querySelector('#tr-out')) return;
-  const tokens = trTokens(tr.q); $('tr-clear').hidden = !tr.q;
+  const tokens = trTokens(tr.q);
   if (!tokens.length) { res = null; draw(); return; }
   /* without the files (offline before they were ever loaded) the dictionary alone translates */
   try { await loadGloss(); } catch (e) { /* the dictionary */ }
@@ -500,18 +491,15 @@ async function run() {
 }
 let timer = null;
 function typed(v, now) { Object.assign(tr, { q: v.slice(0, MAX), open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, own: {}, wrong: '' }); clearTimeout(timer); timer = setTimeout(() => run().catch(() => toast('התרגום לא נטען. נסו שוב')), now ? 0 : 180); }
-function put(q) { const el = $('tr-q'); el.value = q; fitText(el); typed(q, true); }
-/* root: the box dict.js keeps for this part, under the switch of the dictionary tab; q: a text to start with */
+/* root: the place dict.js keeps for it on the screen of the search; q: the text of the box */
 function renderTranslate(root, q) {
-  view = root; if (q) tr.q = q;
-  root.innerHTML = '<div class="row between"><label class="label" for="tr-q">מארמית לעברית</label><button class="link" id="tr-clear" hidden>ניקוי</button></div>' +
-    '<textarea id="tr-q" rows="1" maxlength="' + MAX + '" placeholder="מילה, ביטוי או משפט" autocomplete="off" spellcheck="false">' + esc(tr.q) + '</textarea>' +
-    '<div id="tr-dl"></div><div id="tr-out" aria-live="polite"></div>';
-  bindFit($('tr-q')); $('tr-q').oninput = ev => typed(ev.target.value);
-  $('tr-clear').onclick = () => { put(''); $('tr-q').focus(); };
-  dlDraw(); typed(tr.q, true);
+  const first = view !== root || !root.querySelector('#tr-out'); view = root;
+  if (first) { root.innerHTML = '<div id="tr-dl"></div><div id="tr-out" aria-live="polite"></div>'; dlDraw(); }
+  if (first || q !== tr.q) typed(q, first);
   /* the browser tests download only when they ask (&shas) */
-  if (!/[?&]test\b/.test(location.search) || /[?&]shas\b/.test(location.search)) download();
+  if (first && (!/[?&]test\b/.test(location.search) || /[?&]shas\b/.test(location.search))) download();
 }
+/* "ניקוי" of the last searches clears the last translations too */
+function forget() { mem.hist = []; keep(); }
 
-export { renderTranslate };
+export { forget, renderTranslate };

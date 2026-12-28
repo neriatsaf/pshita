@@ -1,7 +1,8 @@
 /* פשיטא: the games tab: pairs, the 30-second challenge, fill in the word */
 import './quiz.js';   /* first: keeps the modules running in order */
-import { $, askOf, BY, CN, PHRASES, S, ST, countLine, dafName, distractors, esc, getGlossForMode, gloss, lev, makeQuestion, noteAnswer, optionsHtml, pickDistinct, pool, sample, save, shuffle, stopTimers, studyOk, timers, toast } from './state.js';
-import { maskWord } from './rules.js';
+import { $, ansHtml, card, strokes, BY, CN, PHRASES, S, ST, countLine, dafName, distractors, esc, getGlossForMode, lev, makeQuestion, noteAnswer, optionsHtml, pickDistinct, pool, sample, save, shuffle, stopTimers, studyOk, timers, toast } from './state.js';
+import { askShort, norm, tellsAll } from './rules.js';
+import { bindDaily, dailyCardHtml } from './learn.js';
 import { locBest, locNum, openLoc } from './locator.js';
 import { R, goBack, nav } from './main.js';
 
@@ -12,12 +13,13 @@ function renderGames() {
   const bm = S.best.match, bb = S.best.blitz30, bf = S.best.fill;
   gameCfg.scope = 'all'; gameCfg.kind = 'words';
   const lb = locBest();
-  ST.view.innerHTML = '<h2>משחקים</h2><div class="menu">' +
+  ST.view.innerHTML = '<h2>משחקים</h2>' + dailyCardHtml('g-') + '<div class="menu">' +
     '<button id="g-loc"><b>איפה בגמרא?</b><span>קטע קצר ממסכת שבת: מאיזה פרק ומאיזה דף הוא? עשרה קטעים, עד 1,000 נקודות</span>' + (Number.isInteger(lb) ? '<em>שיא: ' + locNum(lb) + '/1,000</em>' : '') + '</button>' +
     '<button id="g-xw"><b>תשחץ אישי</b><span>לוח חדש מהמילים שתבחר: כל המאגר, מה שלמדת או לפי פרקים</span></button>' +
     '<button id="g-match"><b>התאמת זוגות</b><span>לחבר שש מילים בארמית לפירוש שלהן, כמה שיותר מהר</span>' + (bm ? '<em>שיא: ' + bm + ' שנ\'</em>' : '') + '</button>' +
     '<button id="g-blitz"><b>אתגר 30 שניות</b><span>לזהות כמה שיותר מילים לפני שהזמן נגמר, עם ניקוד ורצף</span>' + (bb ? '<em>שיא: ' + bb + '</em>' : '') + '</button>' +
     '<button id="g-fill"><b>השלמת ביטויים</b><span>ביטוי של שקלא וטריא עם מילה חסרה. איזו מילה משלימה אותו?</span>' + (bf ? '<em>שיא: ' + bf + '/10</em>' : '') + '</button></div>';
+  bindDaily('g-');
   $('g-xw').onclick = () => nav('xw', 'setup');
   $('g-match').onclick = () => startMatch();
   $('g-blitz').onclick = () => startBlitz();
@@ -51,7 +53,7 @@ function renderMatch() {
   for (let i = 0; i < 6; i++) {
     const l = g.left[i], r = g.right[i];
     h += '<button class="tile aram' + (g.done.has(l.w) ? ' done' : '') + (g.selL === i ? ' sel' : '') + (g.miss && g.miss[0] === i ? ' miss' : '') + '" data-s="L" data-i="' + i + '"' + (g.done.has(l.w) ? ' disabled' : '') + '>' + esc(l.w) + '</button>' +
-         '<button class="tile' + (g.cn ? ' long' : '') + (g.done.has(r.w) ? ' done' : '') + (g.selR === i ? ' sel' : '') + (g.miss && g.miss[1] === i ? ' miss' : '') + '" data-s="R" data-i="' + i + '"' + (g.done.has(r.w) ? ' disabled' : '') + '>' + esc(askOf(r, getGlossForMode(r, 'pairs'), true)) + '</button>';
+         '<button class="tile' + (g.cn ? ' long' : '') + (g.done.has(r.w) ? ' done' : '') + (g.selR === i ? ' sel' : '') + (g.miss && g.miss[1] === i ? ' miss' : '') + '" data-s="R" data-i="' + i + '"' + (g.done.has(r.w) ? ' disabled' : '') + '>' + esc(r.cn ? getGlossForMode(r, 'pairs') : strokes(getGlossForMode(r, 'pairs'))) + '</button>';
   }
   ST.view.innerHTML = h + '</div><p class="small muted">' + (g.cn ? 'בוחרים מושג מהטור הימני ואת ההגדרה שלו מהטור השמאלי.' : 'בוחרים מילה מהטור הימני ואת הפירוש שלה מהטור השמאלי.') + '</p><button class="link" id="quit">סיום</button>';
   $('quit').onclick = goBack;
@@ -103,16 +105,20 @@ function renderBlitz() {
   }; });
 }
 /* phrase completion */
-const FILLABLE = PHRASES.filter(e => e.w.indexOf('...') < 0);
+/* a phrase may ask for a word that the meaning beside it does not give away, and one with no such word is not asked at all (2.1.0) */
+const fillAsk = (e, w) => { const a = askShort([w], card(e).main); return a.t && !tellsAll([[norm(w)]], a.t) ? a.t : ''; };
+const FILLABLE = PHRASES.filter(e => e.w.indexOf('...') < 0 && studyOk(e)), canFill = e => e.w.split(' ').some(w => fillAsk(e, w));
 const FILL_WORDS = Array.from(new Set([].concat.apply([], FILLABLE.map(e => e.w.split(' ')))));
 function startFill() {
-  let src = gameCfg.scope === 'learned' ? FILLABLE.filter(e => S.prog[e.w]) : FILLABLE;
-  if (src.length < 4) { if (gameCfg.scope === 'learned') toast('עוד לא למדת מספיק ביטויים, לכן המשחק משתמש בכל הביטויים'); src = FILLABLE; }
+  let src = FILLABLE.filter(e => (gameCfg.scope !== 'learned' || S.prog[e.w]) && canFill(e));
+  if (src.length < 4) { if (gameCfg.scope === 'learned') toast('עוד לא למדת מספיק ביטויים, לכן המשחק משתמש בכל הביטויים'); src = FILLABLE.filter(canFill); }
   ST.game = { type: 'fill', qs: sample(src, Math.min(10, src.length)).map(makeFill), pos: 0, right: 0, stage: 'ask', picked: null };
   nav('games', 'fill', R.sub === 'over');
 }
 function makeFill(e) {
-  const parts = e.w.split(' '); const k = Math.floor(Math.random() * parts.length); const ans = parts[k];
+  const parts = e.w.split(' ');
+  const from = parts.map((p, i) => i).filter(i => fillAsk(e, parts[i]));
+  const k = from[Math.floor(Math.random() * from.length)], ans = parts[k];
   const opts = [ans];
   for (const w of shuffle(FILL_WORDS)) {
     if (opts.length >= 4) break;
@@ -123,8 +129,6 @@ function makeFill(e) {
   }
   return { e, parts, k, ans, opts: shuffle(opts) };
 }
-/* the meaning beside a phrase with a missing word must not hold that word: "דכולי עלמא: לדברי הכול" becomes a blank until the answer (2.0.6) */
-function fillGloss(q) { return maskWord(q.ans, gloss(q.e)); }
 function renderFill() {
   const g = ST.game, q = g.qs[g.pos];
   if (!q) {
@@ -135,7 +139,7 @@ function renderFill() {
   const phrase = q.parts.map((p, i) => i === q.k ? '<span class="blank">' + (shown ? esc(q.ans) : '&nbsp;') + '</span>' : esc(p)).join(' ');
   ST.view.innerHTML = '<div class="row between"><span class="small muted">ביטוי ' + (g.pos + 1) + ' מתוך ' + g.qs.length + '</span><button class="link" id="quit">סיום</button></div>' +
     '<div class="progress"><i style="width:' + Math.round(g.pos / g.qs.length * 100) + '%"></i></div>' +
-    '<section class="card"><span class="tag">איזו מילה חסרה?</span><div class="word md">' + phrase + '</div><p class="muted">' + esc(shown ? gloss(q.e) : fillGloss(q)) + '</p>' +
+    '<section class="card"><span class="tag">איזו מילה חסרה?</span><div class="word md">' + phrase + '</div>' + (shown ? ansHtml(q.e, 'he') : '<p class="muted">' + esc(strokes(fillAsk(q.e, q.ans))) + '</p>') +
     '<div class="opts">' + q.opts.map((o, i) => { let cls = 'opt aram'; if (shown) { if (o === q.ans) cls += ' right'; else if (g.picked === i) cls += ' wrong'; } return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(o) + '</button>'; }).join('') + '</div>' +
     (shown ? '<span class="src">' + esc(countLine(q.e)) + ' · לראשונה ב' + dafName(q.e.a) + '</span><button class="btn wide" id="next">הבא</button>' : '') + '</section>';
   $('quit').onclick = goBack;

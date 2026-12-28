@@ -547,14 +547,58 @@ const BIUR_HEAD = new Map([
 /* where the words that the translation he stands for begin in g, the words of the Gemara before it: at the "~", or at the head of g
    when there is none. A negation that the translation repeats goes with them ("לא ~הוי" [אין זה]), and so does an Aramaic clause
    before them when the translation is much longer than its words */
+/* the "~" of the source stands in the middle of the words that the translation tells, and the words before it would be told twice, or stay Aramaic beside
+   their translation ("{לא מזיגנא רישי אבי סדיא, כמה ~דלא מהפיכנא בזכותיה} [איני מניח ראשי על הכר, עד...]", 119a). All the Talmud was scanned for them (2.0.7):
+   what a rule can tell is in biurBack, and these were read one by one. Each opens where the translated words begin and ends right after the mark */
+const BIUR_WRONG = new RegExp([
+  `לא מזיגנא רישי אבי סדיא, כמה ~דלא מהפיכנא|כלפי ~לייא|אנא מינייהו אנא, ולא ~מסתפינא|וכולהו אערומי אסירי, בר ~מהאי ערמה|בר מיניה דההיא, ~דהתם|אי זכאי, ~גמירתיה|תיפשוט ליה מהא, ~דלרבנן`,
+  `ליתי ביעתא דנעמיתא, וליקלי, ~וליסבה|ליתי חרנוגא דהיגתא רומיתא, וליקלי, ~וליסבה|אזיל ונאים במברא, ועבר להך גיסא וסייר פירי, ואמר: ~אנא למינם`,
+  `וכי חזי שומשמנא גמלא דדרי מידי, לישקליה ולישדייה בגובתא דנחשא, וליסתמיה באברא, וליחתמי בשיתין גושפנקי, ולברזוליה, ולידריה, ~ולימא|כי היכי דלהוו להו בני שפירי כוותי, ~גמירי`,
+  `דמפקת מיניה, עלי ~דידי|ואף על גב דנתרין זיתי מידע ידיע, ~דוכתא|אי קתא לגאו אי קתא לבר, ~אי|אנת גופייכו לא קפדיתו אהדדי, ~אנא|מי ~לימא|דחזינן, ~מחזקינן, דלא חזינן, לא ~מחזקינן`,
+  `למיגדל אוהרי ~בחולא|הכא, ~דחל|~נחיתו|דעיילו, מעלו, ~וסמכינן|וההיא דקא מוקי לה ר' אושעיא כרבי, לא ~מוקמינא|מאחרינן ליה, ~כי|אמרי לה להאי גיסא ~ואמרי|וסימניך, ~נזייתא|אדרבא, ~איפכא|וקאמר ~לה`,
+  `סיפא, ~חדא|דריש ~רבויי|ושקלו ציבי חדתי, ~ואפיקו|אנן דשכיחינן גביכון, ~רמינן|צחי, ~מאי|דזימנין דמנחא ליה ידא אפותא וקטלא ליה, ולא ~מתחזי|בטלפחי דמיא ~כולי|~דרדיפי|טעמא ~מאי`,
+  `והא הני נשי דשקלן חצבייהו, ואזלן ויתבן אפומא דמבואה, ולא ~אמרינן|למימרא ~בעי|גאים ~ליה|רמא קלא, ~אתו|קירי, ~קירי|תתאה אינקיב, ~עילאה|הכא) ~מידי|שריגי ליבני והדרי הודרי ומחתי כשורי, ~מאי`,
+  `כי מעיינו חזו לי, ~כי|חלש, ~אינגיד|הכא הא תשמישתא לחוד ~והא|לימא, ~מתניתין|והני מילי הוא, ~דקיצי|לאסהודי ~עליה|סך מקרי דרדקי, ~עשרין|התם הא תשמישתא לחוד ~והא|דהא תשמישתא לחוד ~והא`,
+  `הניחא אי לא סבירא ליה הא דרבה, אלא ~אי|לרבנן, דאמרי: לא ~אמרינן|לרבנן דאמרי: לא ~אמרינן|ידע ~מאי תהייא|וקא משמע לן כחומרין דמר, ~וכי|ושמע מינה: ~אולודי|אדרבה, ~איפכא|התם היכי ליעביד, ~הדומי`,
+  `כי קא מרוח, ~בההוא|הא, דידיה, הא, ~דרביה|מהא, ~ואנא|בהאי ~קרא|וקא תבע ~מיניה|פשיטא, כל ~כמיניה|כי מטא לגבה, ~הות|כל מיא דצערי לה, ~בלעתיה|אגב אורחך, לבעל ~דבבך|נדרא נדרי, מן ~יומא|תוב, ~דאנא`,
+  `דאזיל ~מיניה|מסהיד ~האי|אנן דמהלינן לא מצינן מיהוי כוותייכו, ~אתון|ואיידי דדמיא לה, ערבה ~בהדייהו|את בראי דידי את, ~ולית|את, בראי דידי את, ~ולית|קדמנא ~לבי|טפי ~פורתא|חבורתא ~משמיה`,
+  `אטו ברא ירית אבא, ~אבא|אדרבה, ~ניפוך|הוו ~אמרי|הוה ~משתעי|דכולי עלמא ~עבדי|עד דאתי ואזיל לבי רב, ~שכיבה|ואנן קא מצערינן נפשין ומצוח קא צוחינן, ~ולית|מדסליק האי מרבנן ממערבא, גס ~ליה`,
+  `דמקדמינן ליה, ~עדיף|דמאחרינן ליה, ~עדיף|בנך ובנתך נפישין, את אמרת לקריבך והיא אמרה לקריבה, ואכפה לך ויהבת להון לקריבה, ~דהוי|תקיף חמרך, ~ואתו|אדמי ליה כאיניש, ~ואסהיד|הא קא משמע לן, ~דהא`,
+  `אנא ~אמינא|עבד הכי, ~עייל|מיבעיא ~קא|גיורא ~הוה|דאי בעיתו למיהדר, לא ~מציתו|תוב את, ~דאיזיל|קרא ~בעי|מדמינן ~לה|וקמו ~להו|קתני לה, ~דקא|וקא אמר ~לה|וקא אמר ~להא|וקא אמר ~משמיה|ודקארי לה, ~מאי`,
+  `אנן, ~דדרשינן|דמוקיר רבנן, ~הוו|שקלי דורדייא דחמרא ושדאי לה בשיפולה, ואמרי: ~דיסתנא|בפניא, כי הוה מנקט ציבי, דרא ציבי ומרא בחד כתפא, ~וגלימא|להכי, שאלי, ולהכי, ~לא`,
+  `אתיא למיפתח בבא דאכלבא, חזת אכלבא דמליא חיטי וקא נפקא בצינורא דדשא, ולא ~מיפתח|מיקרי דרדקי אנא, ~ומקרינא|דכל ~יומא|פירחי נפשיך מכרו משא, דאיהו הוא דקטיל לאבוך, ~וקטיל`,
+  `וכדו הוות, דכד שדרו לך עילויה, לא ~מטי|ענני חלחולי מחלחלי, ואתי זיקא ומנשב אפומייהו, ~ודמי|בהדי דאתית, ~אייתינהו|דמטפי ביה, ~או|מאן דמזמין גברא לבי הילולא, לשלח ~גלימא|קפא קפא, ~דכירנא`,
+  `דאתן עלה, ~מיהת|כיון דלדידיה לא מצער ליה ~מאי|אתרע ליה, ~וחיישינן|האי דמסריך אבתרה, ~משום|לצניעותא עבידא לה, לא ~הויא|אדמוקדך יקיד, ~זיל|ושדי עלוואי, ~ואיקום|אי קלשת, ~הוי`,
+  `סיכי דיקנא הויא ~ליה|דאפי לה, ~נפחה|זלדקן, ~קורטמן, עבדקן, ~סכסן|~ולהך לישנא|~ומהא מתניתא|הא, ~דידיה, הא, ~דרביה`,
+].join('|').split('|').map(x => x.replace(/^~/, '').replace(/[()?.]/g, '\\$&')).join('|'));
 function biurAt(g, he) {
-  const at = biurMark(g, he); if (!KNOW) return at;
+  const wrong = BIUR_WRONG.exec(g), told = wrong ? wrong.index : Infinity, at = biurMark(g, he); if (!KNOW) return Math.min(at, told);
   const key = g + '|' + he; let k = AT.get(key); if (k === undefined) { if (AT.size > 4000) AT.clear(); k = biurHead(g, he, at);
     /* קא belongs to the verb after it ("~דקא בעי" [שרוצה]) */
     const now = k < at && /(?:^|\s)([וד]?קא\s+)$/.exec(g.slice(0, k)); if (now) k -= now[1].length;
     /* and so does הוה, when the translation tells it in the time of the verb ("לא הוה ~ידענא" [ידעתי], 63a) */
-    const was = /(?:^|\s)(הוה\s+)$/.exec(g.slice(0, k)); if (was && /^(?:[ושהכ]{0,2}[א-ת]{2,}תי(?![א-ת])|נתנ|נתן)/.test(he.trim())) k -= was[1].length; AT.set(key, k); }
+    const was = /(?:^|\s)(הוה\s+)$/.exec(g.slice(0, k)); if (was && /^(?:[ושהכ]{0,2}[א-ת]{2,}תי(?![א-ת])|נתנ|נתן)/.test(he.trim())) k -= was[1].length;
+    k = Math.min(biurBack(g, he, k), told); AT.set(key, k); }
   return k;
+}
+/* a mark that stands too late: the translation opens with the words before it, so they would be told twice ("אנא, ~להא מלתא" [אני, לענין זה], chullin 105a), or cut from their
+   verb ("קא ~חשיב" [הוא מונה], "ספוקי ~מספקא ליה" [מסופק לו]). All the Talmud was read for these (2.0.7) */
+function biurBack(g, he, k) {
+  if (!k || !g.includes('~')) return k;
+  const H = heWords(he.replace(/\([^)]*\)/g, ' ')); if (!H.length || H.length > 40) return k;
+  const ka = /(?:^|\s)((ו?לא\s+)?([וד]?קא[\s~]+))$/.exec(g.slice(0, k)); if (ka) k -= ka[ka[2] && /^\s*[ושהכד]{0,2}(?:אין|אינ|לא(?:\s|$))/.test(he) ? 1 : 3].length;
+  const read = t => { const l = []; for (const m of t.matchAll(/[א-ת][א-ת"'״׳]*/g)) for (const x of trTokens(m[0])) l.push(Object.assign(x, { at: m.index })); return l; };
+  const pre = read(g.slice(0, k)).slice(-14), tail = read(g.slice(k)).slice(0, 4); if (!pre.length || !tail.length) return k;
+  /* the verb that is said twice ("מידע ~ידיע" [ידוע]) */
+  const w = pre[pre.length - 1], v = tail.find(x => x.n !== 'קא'); if (v && w.n.length > 3 && /^ו?מ|י$/.test(w.n) && /^[א-ת'׳]+[\s~]+$/.test(g.slice(w.at, k)) && !KNOW([w])[0].heb && trKin(w.n, H[0]) && trKin(v.n, H[0])) return w.at;
+  /* and an opening that is told word by word */
+  const units = l => { let i = 0; return KNOW(l).map(u => { const o = { at: l[i].at, he: u.he, heb: u.heb, ways: u.he.length ? u.he : [u.t] }; i += u.len; return o; }); }, us = units(pre), first = units(tail)[0];
+  let from = k; for (let j = us.length - 1; j >= 0; j--) {
+    const u = us[j], p = trPlace(us.slice(j).map(x => x.ways), H), told = p.filter(Boolean); if (u.heb || !u.he.length || !p[0] || p[0][0]) continue;
+    const end = told[told.length - 1][1], q = trPlace([first.ways], H)[0]; if (told.length < (us.length - j) * .6 || end >= H.length || told.length === 1 && q && !q[0]) continue;
+    from = u.at;
+  }
+  return from;
 }
 /* the marks of the source are sometimes in the wrong place, and the words then stand twice in the running text ("{מאן דיזיף שבתא, ~פרעיה שבתא}
    [מי שלווה לשבת, השבת פורעת לו]", 119a) or drop out of it ("{נפל תורא חדד לסכינא}" with [את הסכין], 32a). With the translations that the box

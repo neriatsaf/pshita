@@ -1,7 +1,7 @@
 /* פשיטא: the Wordle of the tractate: one word of five letters a day, six guesses */
 import './xw.js';   /* first: keeps the modules running in order */
 import { norm, xwLetters } from './rules.js';
-import { $, BYID, CN, D, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, gloss, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track, sideways } from './state.js';
+import { $, BYID, CN, D, PEREKS, S, ST, WDN, bindStars, cSource, countLine, dafName, esc, exHtml, getGlossForMode, glossTxt, lazyHas, need, ordPk, pid, pkOf, save, starHtml, toast, track, sideways } from './state.js';
 import { wdScore, wdStatsAdd, wdStatsOf } from './core.js';
 import { dayOf } from './learn.js';
 import { DEL_SVG } from './dict.js';
@@ -201,7 +201,7 @@ function wdCardData() {
 }
 function wdEndHtml() {
   const g = ST.wd, e = g.e, word = g.ans.split('').map(wdShow).join('');
-  const def = e.cn ? e.s + '. ' + e.m0 : e.xe ? e.m0 : gloss(e);
+  const def = e.cn ? e.s + '. ' + e.m0 : e.xe ? e.m0 : glossTxt(e);
   const src = e.cn ? cSource(e) : e.xe ? 'מונח שנוסף לאפליקציה' : countLine(e) + ', לראשונה ב' + dafName(e.a);
   const wi = g.arch ? null : streakInfo(S.settings.wdDays);
   /* a star for an entry of the dictionary or a concept (the general terms and the bank have no place in the favourites), and

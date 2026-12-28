@@ -41,7 +41,7 @@ function locBest() { return S.best.locN; }
 /* the scoring as a short table: a number never sits beside a full stop, so nothing wraps the wrong way round in RTL */
 const LOC_RULES = [['דף מדויק', 100], ['דף אחד ממנו', 85], ['שני דפים ממנו', 70], ['שלושה דפים ממנו', 55], ['דף רחוק יותר בפרק', 40], ['פרק סמוך', 20]];
 /* the range of a round: the whole tractate, chosen chapters, or up to the page chosen in "מה מתרגלים" (only once the page range
-   reaches at least chapter 2). Full rounds of 10 passages update the overall best S.best.locN (not those of one chapter) and allow friend challenges */
+   reaches at least chapter 2). Full rounds of 10 passages over the whole tractate update the overall best S.best.locN and allow friend challenges */
 function locMine() { return locMineDaf(SC, PEREKS[1][1]); }
 function locPereks() {
   const a = S.settings.locPereks;
@@ -172,7 +172,9 @@ function startLoc(ch) {
   const qs = ch && ch.qs ? ch.qs : pickLoc();
   if (!qs.length) { toast('בחרו לפחות פרק אחד'); return; }
   const singlePk = !(ch && ch.qs) && range === 'perek' && locPereks().length === 1;
-  ST.game = { type: 'loc', qs, pos: 0, pts: [], stage: singlePk ? 'daf' : 'pk', pk: singlePk ? qs[0].pk - 1 : null, daf: null, rival: ch && ch.rival || null, range, singlePk };
+  /* only a round over the whole tractate is a best and a friend challenge: whoever chose the chapters knows where to look (2.0.7) */
+  const pks = range === 'perek' ? locPereks() : null, part = range !== 'all' && !(pks && pks.length === PEREKS.length);
+  ST.game = { type: 'loc', qs, pos: 0, pts: [], stage: singlePk ? 'daf' : 'pk', pk: singlePk ? qs[0].pk - 1 : null, daf: null, rival: ch && ch.rival || null, range, singlePk, pks, part };
   track('locator_start', { range });
   nav('games', 'loc', R.sub === 'locover' || R.sub === 'loc');
 }
@@ -190,6 +192,7 @@ function renderLoc() {
   const k = q.pk - 1;
   if (g.stage === 'pk' || (done && g.pk !== k)) {
     h += '<div class="lochd">באיזה פרק?</div><div class="lpkgrid">' + PEREKS.map((p, i) => {
+      if (g.pks && !g.pks.includes(i)) return '';   /* a round of chosen chapters asks among them */
       let c = ''; if (done) { if (i === k) c = ' right'; else if (i === g.pk) c = ' wrong'; else return ''; }
       return '<button class="pkb' + c + '" data-k="' + i + '"' + (done ? ' disabled' : '') + '><i>' + ordPk(i) + '</i>' + esc(p[0]) + '</button>';
     }).join('') + '</div>';
@@ -238,8 +241,7 @@ function locScroll(sel) {
 function finishLoc() {
   const g = ST.game; if (g.over) { nav('games', 'locover', true); return; }
   const score = g.pts.reduce((a, b) => a + b, 0), prev = locBest(), full = g.qs.length === LOC_N;
-  /* a round of one chapter gives the chapter for free, 40 points a passage, so it is no best (2.0.6) */
-  const best = full && !g.singlePk && (!Number.isInteger(prev) || score > prev);
+  const best = full && !g.part && (!Number.isInteger(prev) || score > prev);
   if (best) { S.best.locN = score; save(); }
   g.over = { score, best };
   track('locator_complete', { score, new_best: best ? 1 : 0 });
@@ -262,9 +264,9 @@ function renderLocOver() {
     '<div class="big">' + locNum(o.score) + '<small>/' + locNum(maxScore) + '</small></div>' +
     '<div class="progress locmeter"><i style="width:' + (maxScore ? o.score / maxScore * 100 : 0) + '%"></i></div>' +
     '<ol class="locbar" style="grid-template-columns:repeat(' + g.pts.length + ',1fr)">' + g.pts.map((p, i) => '<li class="c-' + locColor(p) + '">' + (i + 1) + '</li>').join('') + '</ol>' +
-    vs + (o.best ? '<p style="color:var(--gold);font-weight:700">שיא אישי חדש</p>' : (g.singlePk && full ? '<p class="muted small">סבב של פרק אחד אינו נרשם כשיא.</p>' : full && Number.isInteger(locBest()) ? '<p class="muted small">השיא שלך: ' + locNum(locBest()) + '/1,000</p>' : '')) +
+    vs + (o.best ? '<p style="color:var(--gold);font-weight:700">שיא אישי חדש</p>' : (g.part && full ? '<p class="muted small">רק סבב על כל המסכת נרשם כשיא.</p>' : full && Number.isInteger(locBest()) ? '<p class="muted small">השיא שלך: ' + locNum(locBest()) + '/1,000</p>' : '')) +
     '<button class="btn wide" id="again">משחק נוסף</button>' +
-    (full ? '<button class="btn line wide" id="lo-chal">' + (rv ? 'אתגר חבר נוסף על אותן 10 שאלות' : 'אתגר חבר על אותן 10 שאלות') + '</button>' : '') +
+    (full && !g.part ? '<button class="btn line wide" id="lo-chal">' + (rv ? 'אתגר חבר נוסף על אותן 10 שאלות' : 'אתגר חבר על אותן 10 שאלות') + '</button>' : '') +
     '<button class="btn line wide" id="lo-share">שיתוף תוצאה</button>' +
     '<ul class="loclist">' + g.qs.map((q, i) => '<li><span class="c-' + locColor(g.pts[i]) + '">' + g.pts[i] + '</span><div><b>' + esc(locWhere(q)) + '</b><small>' + esc(q.t) + '</small>' +
       (rv && rv.r ? '<em class="locrv">החבר: ' + rv.r[i] + '</em>' : '') + '</div></li>').join('') + '</ul>' +

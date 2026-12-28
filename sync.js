@@ -50,6 +50,22 @@
     if (num(p.n) !== num(q.n)) return num(p.n) > num(q.n) ? p : q;
     return p;
   }
+  /* an answer that was given again (2.1.0, "הקודם" in a round): ev.p[key] is the moment (ms) the first answer was taken back. The side
+     that knows of the later one holds the record as it should be, and its record, or none at all, stands whole: by the rules of
+     mergeProg the first answer would come back from the cloud whenever it had the higher stage. A review of a later day on the other
+     side is new work, and goes by the usual rule. Versions before 2.1.0 drop ev.p; the device that has it mends the cloud again */
+  const dayOf = ms => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000);
+  const maxOf = (x, y) => { const out = {}; [obj(x), obj(y)].forEach(m => { for (const k in m) if (num(m[k]) > 0) out[k] = Math.max(num(out[k]), num(m[k])); }); return out; };
+  function mergeRedone(prog, a, b) {
+    const pa = obj(obj(a.ev).p), pb = obj(obj(b.ev).p);
+    Object.keys(Object.assign({}, pa, pb)).forEach(k => {
+      const x = num(pa[k]), y = num(pb[k]); if (x === y) return;
+      const mine = obj((x > y ? a : b).prog)[k], other = obj((x > y ? b : a).prog)[k];
+      if (isObj(other) && num(other.ls) > dayOf(Math.max(x, y))) return;
+      if (isObj(mine)) prog[k] = clone(mine); else delete prog[k];
+    });
+    return prog;
+  }
   function mergeProg(a, b) {
     const out = {};
     const keys = new Set(Object.keys(a).concat(Object.keys(b)));
@@ -139,7 +155,7 @@
     else {
       const newer = (opts && opts.remoteFirst) || num(b.at) > num(a.at) ? 'b' : 'a';
       out = {
-        prog: mergeProg(obj(a.prog), obj(b.prog)),
+        prog: mergeRedone(mergeProg(obj(a.prog), obj(b.prog)), a, b),
         best: mergeBest(obj(a.best), obj(b.best)),
         settings: {},
         schemaVersion: Math.max(a.schemaVersion || 1, b.schemaVersion || 1),
@@ -149,7 +165,8 @@
       };
       const st = out.settings, first = newer === 'b' ? sb : sa, second = newer === 'b' ? sa : sb;
       SHARED_SETTINGS.forEach(k => { if (k in first) st[k] = clone(first[k]); else if (k in second) st[k] = clone(second[k]); });
-      const ea = obj(a.ev), eb = obj(b.ev); out.ev = {};
+      const ea = obj(a.ev), eb = obj(b.ev), redone = maxOf(ea.p, eb.p); out.ev = {};
+      if (Object.keys(redone).length) out.ev.p = redone;
       [['edits', 'e', newer], ['fav', 'f', 'a'], ['miss', 'm', 'a']].forEach(([key, kind, prefer]) => {
         const r = mergeMarked(obj(a[key]), obj(b[key]), obj(ea[kind]), obj(eb[kind]), prefer);
         out[key] = r.map; if (Object.keys(r.ev).length) out.ev[kind] = r.ev;

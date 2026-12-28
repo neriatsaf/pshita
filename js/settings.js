@@ -1,7 +1,7 @@
 /* פשיטא: sheets (settings, about, the first opening), backup and restore, protecting the progress, the daily
    reminder, the iPhone hint, and the cloud backup (sync.js) */
 import './wordle.js';   /* first: keeps the modules running in order */
-import { behind, fitText, pullTabs, $, APP_URL, BETA, CN, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
+import { behind, fitText, pullTabs, $, APP_URL, BETA, CN, CORE, CORE_N, DICT_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KNOWN_BOX, NATIVE, PEREKS, RESET_AT, RESET_KEY, S, SC, ST, STANDALONE, SYNC, VERSION, bindSeg, dpBind, dpHtml, dpPkOf, esc, hebNum, migrate, pid, restoreSc, save, saveSc, stats, toast, today, track, STUDY_N } from './state.js';
 import { dayOf, studyMode, xwStreakInfo } from './learn.js';
 import { ROUND, cleanBackup, readBackup } from './core.js';
 import { restoreTq, startDaily } from './quiz.js';
@@ -21,6 +21,9 @@ let sheetOpen = false;
 /* the open sheet: layer: it has an entry in the history, so "חזרה" of the browser closes it and nothing else (layerOn, main.js);
    off: gives the page behind it back to the keyboard (behind, state.js); done: what its opener asked to do once it closes */
 let sheetLayer = false, sheetOff = null, sheetDone = null;
+/* a sheet inside a sheet (a chapter in "ההתקדמות שלי", the backup as text in the settings) has an entry of its own as well, so "חזרה" of
+   the phone goes back to the sheet it came from, as the button in its title does (2.0.7) */
+let sheetSub = false;
 const sheetHead = () => { const h = document.querySelector('#sheet h2, #sheet .hero'); return h ? h.textContent : ''; };
 /* where the focus stands in the sheet, to put it back when the same sheet is drawn again after a choice in it */
 function focusMark() {
@@ -28,8 +31,10 @@ function focusMark() {
   if (a.id) return '#' + CSS.escape(a.id);
   const box = a.parentElement && a.parentElement.closest('[id]'); return box && a.dataset.v !== undefined ? '#' + CSS.escape(box.id) + ' [data-v="' + CSS.escape(a.dataset.v) + '"]' : null;
 }
-/* full: the first opening and its like, over the whole screen. done: called when the sheet closes, whichever way */
-function openSheet(html, full, done) {
+/* full: the first opening and its like, over the whole screen. done: called when the sheet closes, whichever way. back: opens the sheet
+   that this one was opened from */
+function openSheet(html, full, done, back) {
+  const inside = !!back && sheetOpen && sheetLayer;
   const was = sheetOpen ? sheetHead() : '', at = sheetOpen && $('sheet') ? $('sheet').firstChild.scrollTop : 0, mark = sheetOpen ? focusMark() : null;
   $('sheet-host').innerHTML = '<div class="sheet' + (full ? ' full' : '') + '" id="sheet" role="dialog" aria-modal="true"><div tabindex="-1">' + html + '</div></div>';
   const sh = $('sheet'), box = sh.firstChild, h = sh.querySelector('h2, .hero');
@@ -37,6 +42,8 @@ function openSheet(html, full, done) {
   sheetDone = done || null;
   if (!sheetOpen) { sheetOpen = true; sheetOff = behind(sh); }
   if (!full && !sheetLayer) { sheetLayer = true; layerOn(() => { sheetLayer = false; dismiss(); }); }
+  if (inside && !sheetSub) { sheetSub = true; layerOn(() => { sheetSub = false; back(); }); }
+  else if (!inside && sheetSub) { sheetSub = false; layerOff(); }
   if (!full) sh.onclick = ev => { if (ev.target.id === 'sheet') dismiss(); };
   /* the same sheet again: the place and the focus stay where they were */
   const again = !!was && was === sheetHead(); if (again) box.scrollTop = at;
@@ -46,6 +53,7 @@ function closeSheet() {
   if (!sheetOpen) return;
   const done = sheetDone; $('sheet-host').innerHTML = ''; sheetOpen = false; sheetDone = null;
   if (sheetOff) { sheetOff(); sheetOff = null; }
+  if (sheetSub) { sheetSub = false; layerOff(); }
   if (sheetLayer) { sheetLayer = false; layerOff(); }
   if (done) done();
   if (ST.sheetClosed) ST.sheetClosed();
@@ -70,13 +78,13 @@ function plug(name) {
 /* what a report of a mistake is about: the board, the word or the question on the screen, or the screen itself. The settings, where
    the button stands, open from a main screen or from inside a round or a game */
 function reportWhere() {
-  const sub = R.sub, name = { learn: 'לימוד', dict: 'מילון', quiz: 'חידון', games: 'משחקים', xw: 'תשחץ' }[R.tab];
+  const sub = R.sub, name = { learn: 'לימוד', dict: 'חיפוש', quiz: 'חידון', games: 'משחקים', xw: 'תשחץ' }[R.tab];
   if (R.tab === 'xw' && sub === 'board' && ST.xg && ST.xg.b) {
     const g = ST.xg, daily = g.arch || (g.day && g.b.anchor), w = g.b.words[g.act];
     return (daily ? 'התשחץ היומי #' + g.b.ed + (g.day ? ' (' + g.day.split('-').reverse().join('.') + ')' : '') : 'תשחץ אישי') + (w && !g.done ? ', ההגדרה: "' + w.clue + '"' : '');
   }
   if (R.tab === 'games' && sub === 'wordle' && ST.wd) return 'הוורדל היומי #' + (ST.wd.ed || xwEdition(ST.wd.day || localDay()));
-  const q = R.tab === 'learn' && sub === 'session' && ST.session ? ST.session.queue[ST.session.pos] : R.tab === 'quiz' && sub === 'run' && ST.quiz ? ST.quiz.qs[ST.quiz.pos] : null;
+  const q = R.tab === 'learn' && sub === 'session' && ST.session ? ST.session.back ? ST.session.last.item : ST.session.queue[ST.session.pos] : R.tab === 'quiz' && sub === 'run' && ST.quiz ? ST.quiz.qs[ST.quiz.pos] : null;
   return 'מסך ' + name + (q && q.e ? ', הערך: "' + q.e.w + '"' : '');
 }
 function feedbackUrl() {
@@ -135,7 +143,7 @@ function openBackupText(msg) {
     '<div class="field"><label for="bt-out">הגיבוי של המכשיר הזה</label><textarea id="bt-out" class="tall" readonly dir="ltr"></textarea></div>' +
     '<button class="btn line wide" id="bt-copy">העתקת הגיבוי</button>' +
     '<div class="field"><label for="bt-in">לשחזור: מדביקים כאן גיבוי שנשמר</label><textarea id="bt-in" dir="ltr"></textarea></div>' +
-    '<button class="btn line wide" id="bt-load">ייבוא מהטקסט שהודבק</button>');
+    '<button class="btn line wide" id="bt-load">ייבוא מהטקסט שהודבק</button>', false, null, () => openSettings());
   $('bt-out').value = backupText();
   $('bt-close').onclick = () => openSettings();
   $('bt-copy').onclick = () => {
@@ -388,7 +396,7 @@ function openSettings(confirmReset) {
       ? '<div class="note">האיפוס ימחק את ההתקדמות ב־' + st.seen + ' ערכים, את המועדפים, את רשימת הטעויות, את השיאים ואת הפירושים שערכת. אי אפשר לבטל אותו.</div><div class="two"><button class="btn bad" id="s-reset-yes">למחוק הכול</button><button class="btn ghost" id="s-reset-no">ביטול</button></div>'
       : '<button class="btn line wide" id="s-reset">איפוס כל ההתקדמות</button>') +
     '<div class="stack small muted"><p><b>על האפליקציה</b></p>' +
-    '<p>המאגר כולל ' + STUDY_N + ' ערכים. ' + CORE_N + ' מהם הם המאגר הנבחר: מילים וביטויים בארמית שמופיעים בגמרא של מסכת שבת שלוש פעמים ומעלה, והספירה שלהם היא בגמרא בלבד. שאר ' + (STUDY_N - CORE_N) + ' הערכים הם המאגר המורחב מכל 24 הפרקים: מילים ארמיות, פעלים, מונחים ושמות של חפצים וצמחים, מן המשנה ומן הגמרא, וביניהם ' + D.filter(e => e.rare).length + ' מילים נדירות שמופיעות פעם או פעמיים בלבד. מספר ההופעות נספר לפי צורת הכתיב, כולל אותיות השימוש.</p>' +
+    '<p>המאגר כולל ' + DICT_N + ' ערכים, ומהם ' + STUDY_N + ' מוצעים ללימוד: מילים שהן פשוט עברית ומילים מוכרות מאוד נשארות רק בחיפוש. ' + CORE_N + ' מהם הם המאגר הנבחר: מילים וביטויים בארמית שמופיעים בגמרא של מסכת שבת שלוש פעמים ומעלה, והספירה שלהם היא בגמרא בלבד. שאר ' + (DICT_N - CORE_N) + ' הערכים הם המאגר המורחב מכל 24 הפרקים: מילים ארמיות, פעלים, מונחים ושמות של חפצים וצמחים, מן המשנה ומן הגמרא, וביניהם ' + D.filter(e => e.rare).length + ' מילים נדירות שמופיעות פעם או פעמיים בלבד. מספר ההופעות נספר לפי צורת הכתיב, כולל אותיות השימוש.</p>' +
     (BK.length ? '<p>בתשחץ, היומי והאישי, משולבים גם ' + BK.length + ' מושגי יסוד מעולם התורה, הש"ס, הראשונים והישיבות. הם לא חלק מן המילון של מסכת שבת ואינם נספרים בו.</p>' : '') +
     (CN.length ? '<p>מילון המושגים כולל ' + CN.length + ' מושגים מן המשנה ומן הגמרא. מראי המקום נבדקו מול נוסח המסכת, וההסברים קצרים ואינם תחליף ללימוד הסוגיה.</p>' : '') +
     '<p>הפירושים קצרים ונועדו לעזור בקריאה שוטפת. הם אינם תחליף לרש"י ולמפרשים, ובמילה שיש לה כמה מובנים ייתכן שהפירוש לא יתאים לכל מקום. אפשר לתקן כל פירוש במילון, והתיקון נשמר במכשיר שלך.</p>' +
@@ -459,13 +467,13 @@ function bindBetaLab() {
    frequent words they already know. The words of the level chosen are shown as tags, all marked; a tap leaves one out */
 const welcome = { lvl: 0, off: new Set(), daf: 0, skip: true, pk: undefined };
 const WLEVELS = [[0, 'מתחיל'], [30, 'יסודות'], [80, 'בינוני'], [150, 'מתקדם']];
-function topWords(n) { return D.filter(e => !e.ext).sort((x, y) => y.c - x.c).slice(0, n); }
+function topWords(n) { return CORE.slice().sort((x, y) => y.c - x.c).slice(0, n); }
 function openWelcome(step) {
   const dots = '<div class="steps">' + [0, 1, 2].map(i => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('') + '</div>';
   let body, foot;
   if (step === 0) {
     body = '<div class="hero">הארמית של מסכת שבת, מילה אחרי מילה</div>' +
-      '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (STUDY_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות והדף שבו כל מילה מופיעה לראשונה.</p>' +
+      '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (DICT_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות והדף שבו כל מילה מופיעה לראשונה.</p>' +
       '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>' +
       '<p class="small about-link"><a href="/about.html">מה זה פשיטא? אודות ושאלות נפוצות</a></p>';
     foot = '<button class="btn wide" id="o-next">הבא</button>';
@@ -517,7 +525,7 @@ function openOnboarding(step) {
   const dots = '<div class="steps">' + [0, 1, 2].map(i => '<i class="' + (i <= step ? 'on' : '') + '"></i>').join('') + '</div>';
   let body;
   if (step === 0) body = '<div class="hero">הארמית של מסכת שבת, מילה אחרי מילה</div>' +
-    '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (STUDY_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות במסכת והדף שבו כל מילה מופיעה לראשונה.</p>' +
+    '<p>' + CORE_N + ' מילים וביטויים שחוזרים בגמרא של מסכת שבת, ועוד ' + (DICT_N - CORE_N) + ' במאגר המורחב, עם פירוש קצר, מספר ההופעות במסכת והדף שבו כל מילה מופיעה לראשונה.</p>' +
     (CN.length ? '<p>במילון יש גם ' + CN.length + ' מושגים של המסכת, מן המשנה ומן הגמרא, מסודרים לפי נושאים ועם מראה מקום.</p>' : '') +
     '<p class="muted">כמה דקות ביום מספיקות. האפליקציה זוכרת מה למדת ומחזירה כל מילה בדיוק כשצריך לחזור עליה.</p>';
   else if (step === 1) body = '<div class="hero">איך הלימוד עובד</div>' +

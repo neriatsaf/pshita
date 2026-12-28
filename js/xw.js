@@ -1,7 +1,7 @@
 /* פשיטא: the arrow crossword (תשחץ): the daily board, personal boards, the archive, the board on screen */
 import './locator.js';   /* first: keeps the modules running in order */
 import { acronymLeak, answerInGloss, norm, plainHebrew, rootLeak, xwLetters, xwVague } from './rules.js';
-import { $, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WDN, WORDS, XWD, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, gloss, inScope, lazyHas, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track, sideways } from './state.js';
+import { $, defTxt, studyOk, APP_URL, BETA, CN, D, NATIVE, PEREKS, S, SC, ST, WDN, WORDS, XWD, XWN, bare, bindSeg, cSource, countLine, dafName, esc, getGlossForMode, inScope, lazyHas, lazyWait, loadScript, noParens, ordPk, pid, sameMeaning, save, short, shuffle, timers, toast, track, sideways } from './state.js';
 import { dayOf, holdLabel, reviewHtml, xwStreakInfo } from './learn.js';
 import { DEL_SVG, drillOn } from './dict.js';
 import { quizCfg } from './quiz.js';
@@ -43,7 +43,7 @@ function xwSplit(e) { const p = e.w.trim().split(/\s+/); return p.length > 1 ? '
 let XWC = {};
 function xwOv(e) { return e.was || XWC[xwSrc(e) + ':' + e.w]; }
 function xwClue(e) { return getGlossForMode(e, 'crossword') + xwSplit(e); }
-function xwDef(e) { return (xwOv(e) || (e.cn || e.xe ? e.s : gloss(e))) + xwSplit(e); }
+function xwDef(e) { return (xwOv(e) || (e.cn || e.xe ? e.s : defTxt(e))) + xwSplit(e); }
 /* a board from its word list: [source, index, arrow, clue cell] on R rows and C columns. ed: the edition of a daily board, which
    keeps the definitions it was shown with, also when the dictionary has changed since (XW_PAST, xwclues.js) */
 function xwFromRefs(R, C, refs, ed) {
@@ -105,7 +105,7 @@ function xwcInit() { XWC = window.XW_CLUES || {}; XW_SKIP = new Set(window.XW_SK
 function xwInit() {
   if (XW_POOLS || !lazyHas(['bank', 'xwclues'])) return;
   XW_POOLS = true;
-  XW_ALL = WORDS.filter(e => /^[א-ת]{3,7}$/.test(e.w) && !(e.ext && /בעל כמה פירושים/.test(e.m0)) && xwOk(e, e.cn ? e.s : short(e), 34));
+  XW_ALL = WORDS.filter(e => studyOk(e) && /^[א-ת]{3,7}$/.test(e.w) && !(e.ext && /בעל כמה פירושים/.test(e.m0)) && xwOk(e, e.cn ? e.s : short(e), 34));
   const seenAll = new Set(XW_ALL.map(e => norm(e.w)));
   BK.forEach(e => { if (/^[א-ת]{3,7}$/.test(e.w) && !seenAll.has(norm(e.w)) && xwOk(e, e.s, 40)) { seenAll.add(norm(e.w)); XW_ALL.push(e); } });
   XW_TWO = WORDS.filter(e => XW_TWO_OK.has(e.w) && xwOk(e, e.cn ? e.s : short(e), 34));
@@ -574,7 +574,7 @@ function xwBarParts() {
   const g = ST.xg, w = g.b.words[g.act], e = w.e;
   if (g.done) return { done: true, head: '<p class="xdef xsolved"><b>' + (g.day && g.b.anchor ? 'פתרת את התשחץ היומי #' + g.b.ed : 'פתרת את הלוח') + ' ✓</b> <span>' + mmss(g.secs || 0) + '</span></p><button class="btn" id="xw-sum">לסיכום</button>' };
   const parts = e.w.trim().split(/\s+/).map(x => xwLetters(x).length).filter(n => n > 0);
-  const def = xwOv(e) || (e.cn || e.xe ? e.s : gloss(e)), len = parts.length > 1 ? parts.join(', ') : w.cells.length + ' אותיות';
+  const def = xwOv(e) || (e.cn || e.xe ? e.s : defTxt(e)), len = parts.length > 1 ? parts.join(', ') : w.cells.length + ' אותיות';
   let live = '', at = 0, gaps = new Set(); parts.slice(0, -1).forEach(n => { at += n; gaps.add(at); });
   w.cells.forEach((k, i) => {
     if (gaps.has(i)) live += '<i class="gap"></i>';
