@@ -1,6 +1,6 @@
 /* פשיטא: the games tab: pairs, the 30-second challenge, fill in the word */
 import './quiz.js';   /* first: keeps the modules running in order */
-import { $, BY, CN, PHRASES, S, ST, countLine, dafName, distractors, esc, getGlossForMode, gloss, lev, makeQuestion, noteAnswer, optionsHtml, pickDistinct, pool, sample, save, shuffle, stopTimers, studyOk, timers, toast } from './state.js';
+import { $, askOf, BY, CN, PHRASES, S, ST, countLine, dafName, distractors, esc, getGlossForMode, gloss, lev, makeQuestion, noteAnswer, optionsHtml, pickDistinct, pool, sample, save, shuffle, stopTimers, studyOk, timers, toast } from './state.js';
 import { locBest, locNum, openLoc } from './locator.js';
 import { R, goBack, nav } from './main.js';
 
@@ -50,7 +50,7 @@ function renderMatch() {
   for (let i = 0; i < 6; i++) {
     const l = g.left[i], r = g.right[i];
     h += '<button class="tile aram' + (g.done.has(l.w) ? ' done' : '') + (g.selL === i ? ' sel' : '') + (g.miss && g.miss[0] === i ? ' miss' : '') + '" data-s="L" data-i="' + i + '"' + (g.done.has(l.w) ? ' disabled' : '') + '>' + esc(l.w) + '</button>' +
-         '<button class="tile' + (g.cn ? ' long' : '') + (g.done.has(r.w) ? ' done' : '') + (g.selR === i ? ' sel' : '') + (g.miss && g.miss[1] === i ? ' miss' : '') + '" data-s="R" data-i="' + i + '"' + (g.done.has(r.w) ? ' disabled' : '') + '>' + esc(getGlossForMode(r, 'pairs')) + '</button>';
+         '<button class="tile' + (g.cn ? ' long' : '') + (g.done.has(r.w) ? ' done' : '') + (g.selR === i ? ' sel' : '') + (g.miss && g.miss[1] === i ? ' miss' : '') + '" data-s="R" data-i="' + i + '"' + (g.done.has(r.w) ? ' disabled' : '') + '>' + esc(askOf(r, getGlossForMode(r, 'pairs'), true)) + '</button>';
   }
   ST.view.innerHTML = h + '</div><p class="small muted">' + (g.cn ? 'בוחרים מושג מהטור הימני ואת ההגדרה שלו מהטור השמאלי.' : 'בוחרים מילה מהטור הימני ואת הפירוש שלה מהטור השמאלי.') + '</p><button class="link" id="quit">סיום</button>';
   $('quit').onclick = goBack;

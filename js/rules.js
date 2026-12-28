@@ -30,6 +30,40 @@ function answerInGloss(ans, text) {
     return f.some(v => stems.some(([s, ks]) => v === s || (ks.length >= 2 && v.replace(/[וי]/g, '') === ks))); })) return true;
   return toks.some(t => { const f = forms(t); return words.some(ws => [...ws].some(w => f.has(w))); });
 }
+/* a meaning without its brackets, for the quiz and the games. A name whose meaning stands only there ("דרו (שמו של עבד רב נחמן)") is told with it */
+function plainGloss(w, g, t = String(g).replace(/\s*\([^)]*\)/g, '').trim()) { return norm(t) === norm(w) ? askGloss([w], g) : t || g; }
+/* a question that asks for the word shows its meaning, and the meaning may tell of a phrase with the word in it ("היה; הוה ליה: נעשה",
+   "דומה (כ... דמי: נחשב כ)"). There the word is a blank, "___ ליה: נעשה", so the question does not hold its own answer; the full meaning is
+   shown with the answer (2.0.4). ways: the word and its other spellings. A phrase is what stands before ":", or a bracket with no ":".
+   A Hebrew word that is the word itself is left out where another one tells the meaning ("תנין, נחש גדול", "פסוק, מקרא"), and "דרו (שמו של
+   עבד)" asks with what the bracket tells. A meaning that has nothing else ("מקפיד" of קפיד) stays as it is.
+   options: for the answers to choose from (the word itself is in the question): the phrases go, unless nothing else is left */
+const BLANK = '___';
+function askGloss(ways, g, options) {
+  const ws = ways.map(w => (String(w).match(/[א-ת"'׳״]+/g) || []).map(norm)).filter(l => l.length).sort((a, b) => b.length - a.length);
+  const mask = t => { const out = []; let last = 0; const ks = [...t.matchAll(/[א-ת"'׳״]+/g)].map(m => ({ a: m.index, z: m.index + m[0].length, t: m[0], n: norm(m[0]) }));
+    for (let i = 0; i < ks.length; i++) for (const w of ws) {
+      if (i + w.length > ks.length || !w.every((x, j) => j ? ks[i + j].n === x : ks[i].n.endsWith(x))) continue;
+      const pre = ks[i].n.slice(0, ks[i].n.length - w[0].length); if (pre && pre !== 'ו' && (!/^[ושהבלכמד]{1,2}$/.test(pre) || w.join('').length < 3)) continue;
+      out.push(t.slice(last, ks[i].a), ks[i].t.slice(0, pre.length), BLANK); i += w.length - 1; last = ks[i].z; break; }
+    return out.join('') + t.slice(last); };
+  const phrase = t => { const k = t.indexOf(':'); if (k < 0) return null; const p = t.slice(0, k), q = mask(p); return q === p ? null : { q, he: t.slice(k + 1).trim(), only: !/[א-ת]/.test(q) }; };
+  const senses = String(g).split(/;(?![^(]*\))/).map(x => x.trim()).filter(Boolean).map(t => {
+    const x = t.replace(/\s*\(([^)]*)\)/g, (m, b) => { const q = b.split(/;\s*/).map(c => { const f = phrase(c); return f ? f.only ? '' : f.q + ': ' + f.he : c.includes(':') ? c : mask(c); }).filter(c => /[א-ת]/.test(c)).join('; ');
+      return q === b ? m : !q || options ? '' : ' (' + q + ')'; }).trim();
+    const f = phrase(x.replace(/\([^)]*\)/g, s => s.replace(/:/g, '\u0001')));
+    if (!f) return { t: x }; const he = f.he.replace(/\u0001/g, ':'); return f.only ? { t: he } : { t: options ? he : f.q + ': ' + he, ph: true }; }).filter(x => x.t);
+  const own = options ? senses.filter(x => !x.ph) : senses, all = own.length ? own : senses;
+  /* the word itself among the words that explain it: an alternative between commas, with its bracket */
+  const self = t => { const k = (t.replace(/\([^)]*\)/g, ' ').match(/[א-ת"'׳״]+/g) || []).map(norm); return ws.some(w => w.length === k.length && w.every((x, j) => j ? k[j] === x : k[j] === x || x.length > 2 && k[j].endsWith(x) && /^[ושהבלכמדניתא]{1,2}$/.test(k[j].slice(0, -x.length)))); };
+  /* the same Hebrew word in another spelling or with the Hebrew ending ("פוקקים, סותמים" of פוקקין), or with a word beside it ("חודש אייר"), goes only
+     when its own meaning is told in other words too */
+  const key = w => w.replace(/[וי]/g, '').replace(/מ$/, 'נ').replace(/א$/, 'ה'), near = t => { t = t.replace(/\([^)]*\)/g, ' '); const k = (t.match(/[א-ת"'׳״]+/g) || []).map(norm); return mask(t) !== t || ws.some(w => w.length === k.length && w.every((x, j) => key(x).length > 1 && key(x) === key(k[j]))); };
+  const rest = all.map(x => { if (x.ph) return x; const l = x.t.split(/,(?![^(]*\))\s*/).filter(a => !self(a)), m = l.filter(a => !near(a)); return { t: (m.length ? m : l).join(', ') }; }).filter(x => x.t);
+  if (rest.some(x => !x.ph)) return rest.map(x => x.t).join('; ');
+  const told = all.length === 1 && /^[^(]*\(([^)]*[א-ת][^)]*)\)$/.exec(all[0].t);
+  return told && self(all[0].t) ? told[1] : all.map(x => x.t).join('; ') || String(g);
+}
 /* for each letter of a word as written: F a final letter, R one of כ מ נ פ צ written plain, a dot for the rest.
    A final letter may stand only where the crossing word ends too, written final (the same rule as tools/make-daily.js) */
 /* a definition that cannot be solved without guessing: only small words, or for two or three letters fewer than two words of content */
@@ -132,4 +166,4 @@ function acronymLeak(ans, clue) {
   return '';
 }
 
-export { HE_KEEP, acronymLeak, answerInGloss, norm, plainHebrew, rootLeak, stripPrefix, xwLetters, xwVague };
+export { HE_KEEP, acronymLeak, answerInGloss, askGloss, norm, plainGloss, plainHebrew, rootLeak, stripPrefix, xwLetters, xwVague };

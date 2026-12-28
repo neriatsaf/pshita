@@ -8,16 +8,16 @@
    4. for a text that stands in more than three places, one row with their number, opened by a tap.
    The logic is in tr-core.js. On the first visit here the whole Talmud (www/gemara) is downloaded for offline use, with its
    progress on screen. Nothing that is typed leaves the device, unless the reader sends a report by mail */
-import { litStart, litAsk, biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, inHebrew, inVerse, litParts, shasAt, shasPlace, shasSearch, shasStarts, trIndex, trJoin, trKey, trKnow, trMaybeVerse, trNorm, trNot, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trVerse, trWords, verbPick, verbRead } from './tr-core.js';
+import { litStart, litAsk, biurCut, biurFlow, biurLead, biurParts, ctxAround, ctxAt, ctxFold, ctxRead, glossRead, inHebrew, inVerse, litParts, shasAt, shasPlace, shasSearch, shasStarts, trEnding, trIndex, trJoin, trKey, trKnow, trMaybeVerse, trNorm, trNot, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trVerse, trWords, verbPick, verbRead } from './tr-core.js';
 import { bindFit, fitText, need, nkRow, vw, $, BY, CN, D, FEEDBACK_EMAIL, S, VERSION, addReview, bindStars, cSource, countLine, dafName, esc, gloss, loadScript, markEv, pid, save, sfPage, stageName, starHtml, studyOk, toast, track } from './state.js';
 import { termHits, termOf, termRole } from './terms.js';
 import { copyText } from './xw.js';
 import { openEntry, roleHtml } from './dict.js';
 
 /* the words that only whole phrases translate; the name changes with what is in it, and tools/make-forms.js writes it here */
-const FORMS = 'gemara/forms-204a3123.js';
+const FORMS = 'gemara/forms-74f5c13d.js';
 const MAX = 1500, AUTO = 3, HIST = 20, OWN = 'תרגום:', EXAMPLES = ['היכי דמי', 'דעלך סני לחברך לא תעביד', 'בשלמא גזלן וירדן דקא חזי להו ומיאש'];
-const tr = { q: '', open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, wrong: '' };
+const tr = { q: '', open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, own: {}, wrong: '' };
 let view = null, seq = 0, words = null, terms = null, G = null, V = null, io = null, tracked = '', res = null;
 
 /* ---------- what is kept on this device only: the last translations and the switches ---------- */
@@ -163,7 +163,8 @@ function rashiOf(text, tk, s) {
     return { d, t: m ? m[2] : l, on: on || (s.i0 === 0 && s.i1 >= tk.length - 1) };
   });
 }
-/* the literal line: where the commentary did not translate an Aramaic word, the box does (own: true) */
+/* the literal line: where the commentary did not translate an Aramaic word, the box does (own: true, g: the word of the Gemara). A word that
+   only got its Hebrew ending ("אורחים") is no translation, and is not marked (owner, 28.12.2026) */
 function litDone(lit) {
   const out = [];
   for (const x of lit) {
@@ -175,7 +176,7 @@ function litDone(lit) {
       /* "מין דג", "עיר בבבל" tell what the word is, and are not a translation to read in the sentence: the word itself stays */
       if (u.i >= 0 && u.len === 1 && /^(?:מין|סוג|שם|עיר|כלי|האות|כינוי) /.test(h.slice(u.pre.length))) h = u.pre ? u.pre + D[u.i][0] : '';
       if (trNorm(h) === trNorm(u.t)) h = '';
-      out.push(h ? { t: h + u.p, own: true } : { t: u.t + u.p }); }
+      out.push(!h ? { t: u.t + u.p } : trEnding(u.t, h) ? { t: h + u.p } : { t: h + u.p, own: true, g: u.t }); }
   }
   /* a letter of the commentary that joins the next word: "ש" + "נתכוונו", "של ה" + "גימ"ל". The box may have told it already ("ש" + "שבא") */
   for (let k = 0; k + 1 < out.length;) {
@@ -190,6 +191,8 @@ function gemHtml(p) {
   const t = (a, z) => esc(p.t.slice(a, z).replace(/~/g, '')), out = (a, z) => t(a, z).trim() ? '<i>' + t(a, z) + '</i>' : t(a, z);
   return '<b>' + (!p.on ? t(0) : p.on[0] < p.on[1] ? out(0, p.on[0]) + t(p.on[0], p.on[1]) + out(p.on[1]) : out(0)) + '</b>';
 }
+/* a tap on a word with a dotted line tells whose translation it is (owner, 28.12.2026). In a card of the older history the word itself is not kept (g) */
+function ownHtml(x) { return !x || !x.own ? '' : '<p class="small muted trown" role="status">' + (x.g ? 'בגמרא: "' + esc(x.g) + '". ' : '') + 'המילה תורגמה בפשיטא, ולא בביאור שטיינזלץ.</p>'; }
 /* said under the literal line when the translation takes in words that were not looked up */
 function moreHtml(m, not) {
   if (!m) return not ? '<p class="small muted trmore">בגמרא כתוב "' + esc(not) + '" לפני המילים האלה, והתרגום כולל אותו.</p>' : '';
@@ -248,7 +251,7 @@ function cardHtml(c, id) {
   const sw = (k, t) => '<button class="chip trsw" data-sw="' + k + '" aria-pressed="' + mem[k] + '">' + t + '</button>';
   return '<section class="trcard trfound" data-card="' + id + '"><span class="label">' + esc(c.ref) + (c.near ? ' (נוסח דומה)' : '') + '</span>' +
     (c.near ? '<p class="trsrc">' + esc(c.txt) + '</p>' : '') +
-    '<p class="trline">' + c.lit.map(x => x.own ? '<i class="own">' + esc(x.t) + '</i>' : esc(x.t)).join(' ') + '</p>' + moreHtml(c.more, c.not) +
+    '<p class="trline">' + c.lit.map((x, k) => x.own ? '<i class="own" role="button" tabindex="0" data-own="' + k + '" aria-expanded="' + (tr.own[id] === k) + '">' + esc(x.t) + '</i>' : esc(x.t)).join(' ') + '</p>' + ownHtml(c.lit[tr.own[id]]) + moreHtml(c.more, c.not) +
     '<div class="trsws">' + sw('biur', 'ביאור שטיינזלץ') + (rashi.length ? sw('rashi', 'רש"י') : '') + (c.at ? '<button class="chip trsw" data-ctx aria-pressed="' + !!tr.ctx[id] + '">כל ההקשר</button>' : '') + '</div>' +
     (tr.ctx[id] && tr.ctx[id].blocks.length ? ctxHtml(tr.ctx[id]) : '') +
     (mem.biur ? '<div class="trlayer">' + c.rows.map(r => '<p class="trbiur">' + (whole && r.full ? biurHtml(biurCut('', r.full, 0, 0).parts) : (r.before ? '... ' : '') + biurHtml(r.cut) + (r.after ? ' ...' : '')) + '</p>').join('') + '</div>' : '') +
@@ -374,7 +377,7 @@ function draw() {
   }
   const r = res, found = r.cards.length > 0;
   box.innerHTML = (r.note ? '<p class="small muted" id="tr-note">' + r.note + '</p>' : '') + r.cards.map((c, k) => cardHtml(c, 'c' + k)).join('') +
-    (found ? '<p class="small muted trcredit">ביאור הרב עדין אבן ישראל שטיינזלץ, הוצאת קורן, מתוך ספריא (CC-BY-NC). מילים עם קו מנוקד תורגמו אוטומטית.</p>' : '') +
+    (found ? '<p class="small muted trcredit">ביאור הרב עדין אבן ישראל שטיינזלץ, הוצאת קורן, מתוך ספריא (CC-BY-NC).' + (r.cards.some(c => c.lit.some(x => x.own)) ? ' מילה עם קו מנוקד תורגמה בפשיטא, ולחיצה עליה מציגה את המילה שבגמרא.' : '') + '</p>' : '') +
     rolesHtml() + termsHtml(r.terms) + wordsHtml(r.us, found && !r.near) + placesHtml(r);
   bind(box);
 }
@@ -400,6 +403,8 @@ function bind(box) {
   all('[data-copy]', b => { const id = b.closest('[data-card]').dataset.card, c = id[0] === 'c' ? r.cards[+id.slice(1)] : r.card; copyText([c.more && c.more.before, c.not, c.txt, c.more && c.more.after].filter(Boolean).join(' ') + '\n' + c.lit.map(x => x.t).join(' ') + '\n' + c.ref.replace(/\u00a0/g, ' ') + '\n' + c.url); });
   all('[data-entry]', b => { const e = byId(b.dataset.entry); if (e) openEntry(e); });
   all('[data-add]', b => { const e = byId(b.dataset.add); if (!e) return; addReview(e); track('translate_review', {}); toast('נוסף. יחכה לך בלימוד של היום'); draw(); });
+  const own = b => { const id = b.closest('[data-card]').dataset.card, k = +b.dataset.own; tr.own[id] = tr.own[id] === k ? -1 : k; draw(); const n = view.querySelector('[data-card="' + id + '"] [data-own="' + k + '"]'); if (n) n.focus({ preventScroll: true }); };
+  all('[data-own]', own); box.querySelectorAll('[data-own]').forEach(b => { b.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); own(b); } }; });
   all('[data-role]', b => { const x = tr.ctx[card(b)[1]]; x.open = x.open === b.dataset.role ? '' : b.dataset.role; draw(); });
   all('#tr-roles-more', () => { tr.roles = true; draw(); });
   all('#tr-terms-more', () => { tr.terms = true; draw(); });
@@ -469,7 +474,7 @@ async function run() {
   setTimeout(() => { if (me !== seq || res !== r) return; remember(); if (tracked !== tr.q) { tracked = tr.q; /* how much the box is used, never what was typed */ track('translate', { words: tokens.length, found: r.places.length }); } }, 1500);
 }
 let timer = null;
-function typed(v, now) { Object.assign(tr, { q: v.slice(0, MAX), open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, wrong: '' }); clearTimeout(timer); timer = setTimeout(() => run().catch(() => toast('התרגום לא נטען. נסו שוב')), now ? 0 : 180); }
+function typed(v, now) { Object.assign(tr, { q: v.slice(0, MAX), open: -1, pick: {}, terms: false, roles: false, list: 0, at: -1, whole: {}, ctx: {}, own: {}, wrong: '' }); clearTimeout(timer); timer = setTimeout(() => run().catch(() => toast('התרגום לא נטען. נסו שוב')), now ? 0 : 180); }
 function put(q) { const el = $('tr-q'); el.value = q; fitText(el); typed(q, true); }
 /* root: the box dict.js keeps for this part, under the switch of the dictionary tab; q: a text to start with */
 function renderTranslate(root, q) {

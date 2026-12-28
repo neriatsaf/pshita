@@ -22,6 +22,15 @@ function trOpen(n, one) {
 }
 /* the marks at the head of a passage: they are read out and never translated */
 const TR_HEAD = { 'מתני': 'משנה', 'גמ': 'גמרא' };
+/* the translation he is the word of the Gemara itself with its Hebrew ending: חייבין, חייבים; גופן, גופם; זוהמא, זוהמה; and חמשין, חמישים too. Not a word
+   that only looks close: סבר is סבור, and that is a translation */
+function trEnding(w, he) {
+  const a = trNorm(w), b = trNorm(he); if (a === b) return false;
+  if (b === a.replace(/נ$/, 'מ') || b === a.replace(/א$/, 'ה')) return true;
+  if (!/..ינ$/.test(a) || !/ימ$/.test(b)) return false;
+  let i = 0; const n = a.slice(0, -2); for (const c of b.slice(0, -2)) { if (c === n[i]) i++; else if (c !== 'ו' && c !== 'י') return false; }
+  return i === n.length;
+}
 function trNorm(w) { return String(w).replace(/[\u0591-\u05C7]/g, '').replace(/[^א-ת]/g, '').replace(/[ךםןףץ]/g, c => TR_FIN[c]); }
 /* a pasted text as plain letters: letters with their vowels in one sign (שׁ) are taken apart, vowels, cantillation, direction marks
    and brackets inside a word go, and every kind of geresh and gershayim becomes ' or " */
@@ -953,4 +962,4 @@ function litParts(parts, pre = '') {
   return out;
 }
 
-export { heAs, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };
+export { heAs, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trEnding, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };

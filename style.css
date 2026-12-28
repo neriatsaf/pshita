@@ -843,7 +843,7 @@ body.kbmode .tabs button[aria-selected="true"] i{background:transparent}
 .trsrc{font-family:var(--f-word);font-size:1.1rem;color:var(--muted)}
 .trline{font-size:1.2rem;line-height:1.6;font-weight:600}
 .trline i{font-style:normal;font-weight:400;color:var(--muted)}
-.trline i.own{font-weight:inherit;color:inherit;text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
+.trline i.own{cursor:pointer;border-radius:4px;font-weight:inherit;color:inherit;text-decoration:underline dotted var(--muted);text-underline-offset:.25em}
 .trsws,.trms{display:flex;flex-wrap:wrap;gap:8px}
 .trms .chip{white-space:normal}
 .trlayer{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}

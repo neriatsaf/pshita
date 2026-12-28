@@ -1,6 +1,6 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { bindFit, fitText, vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
+import { askOf, bindFit, fitText, vw, nkHtml, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, gloss, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE_N, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls } from './state.js';
 import { drillOn, openTranslate } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
@@ -227,8 +227,9 @@ function renderSession() {
         '<div class="answer">' + esc(gloss(e)) + '</div>' + nkHtml(e) + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותה</button></div>';
   } else if (m.type === 'flip') {
-    const front = s.rev ? '<span class="tag">' + (cn ? 'איזה מושג מתאים להגדרה?' : 'איזו מילה מתאימה לפירוש?') + '</span><div class="' + revCls(cn ? e.s : gloss(e)) + '">' + esc(cn ? e.s : gloss(e)) + '</div>'
-                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + (s.stage === 'ask' ? esc(e.w) : vw(e)) + '</div>';
+    const asked = cn ? e.s : s.stage === 'ask' ? askOf(e, gloss(e)) : gloss(e);
+    const front = s.rev ? '<span class="tag">' + (cn ? 'איזה מושג מתאים להגדרה?' : 'איזו מילה מתאימה לפירוש?') + '</span><div class="' + revCls(asked) + '">' + esc(asked) + '</div>'
+                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + vw(e) + '</div>';
     const back = cn ? '<div class="answer">' + (s.rev ? '<span class="word md">' + esc(e.w) + '</span>' : esc(e.s)) + '</div>' + explainHtml(e)
                     : '<div class="answer">' + (s.rev ? '<span class="word md">' + vw(e) + '</span>' : esc(gloss(e))) + '</div>' + nkHtml(e) + srcHtml(e) + exHtml(e);
     inner = front + (s.stage === 'ask' ? '<button class="btn wide" id="show">הצגת התשובה</button>'
@@ -236,7 +237,7 @@ function renderSession() {
       '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>';
   } else {
     const shown = s.stage === 'shown';
-    inner = promptHtml(s.q) + optionsHtml(s.q, shown, s.picked) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
+    inner = promptHtml(s.q, true) + optionsHtml(s.q, shown, s.picked) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
   }
   ST.view.innerHTML = '<div class="row between"><span class="small muted">' + (s.pos + 1) + ' מתוך ' + s.queue.length + (p ? ' · שלב ' + p.b + ' מתוך 6' : '') + '</span><button class="link" id="quit">סיום</button></div>' +
     '<div class="progress"><i style="width:' + Math.round(s.pos / s.queue.length * 100) + '%"></i></div><section class="card" id="lcard">' + inner + '<i class="swhint"></i></section>' +
@@ -309,7 +310,7 @@ function renderSessionReview() {
   const shown = r.stage === 'shown';
   ST.view.innerHTML = '<div class="row between"><span class="small muted">חזרה על מה שלא ידעת: ' + (r.pos + 1) + ' מתוך ' + r.qs.length + '</span><button class="link" id="quit">סיום</button></div>' +
     '<div class="progress"><i style="width:' + Math.round(r.pos / r.qs.length * 100) + '%"></i></div>' +
-    '<section class="card">' + promptHtml(q) + optionsHtml(q, shown, r.picked) +
+    '<section class="card">' + promptHtml(q, true) + optionsHtml(q, shown, r.picked) +
     (shown ? afterHtml(q.e) + '<button class="btn wide" id="next">' + (r.pos + 1 < r.qs.length ? 'הבא' : 'לסיכום') + '</button>' : '') + '</section>';
   $('quit').onclick = () => nav('learn', 'done', true);
   ST.view.querySelectorAll('.opt').forEach(b => { b.onclick = () => {

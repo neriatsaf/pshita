@@ -1,6 +1,6 @@
 /* פשיטא: the data of the dictionary, the saved state (aramit-shabbat-v1), helpers, spaced study (FSRS through fsrs.js),
    distractors, what to practise, progress, and the data files loaded after the first screen (LAZY) */
-import { norm, stripPrefix } from './rules.js';
+import { askGloss, norm, plainGloss, stripPrefix } from './rules.js';
 import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, dayNum, dayRunsAt, fsrsState, gradeProg, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems } from './quiz.js';
@@ -13,7 +13,7 @@ import { R } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.0.3';
+const VERSION = '2.0.4';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -222,9 +222,10 @@ function fillEx() {
   keepNext();
 }
 /* the vowel points (2.0, nikud.js): NIKUD holds for every entry its reading, or [[meaning, reading], ...] when the word is read
-   differently in each of its meanings, or 0. They are shown only where the word stands with its meaning (the dictionary, a
-   card once it shows the answer, page prep), so a question asks what it asked before. Everything else (the search, the keys of the
-   progress, the games) keeps the plain spelling of data.js. The file is not waited for: the plain word stands until fillNk */
+   differently in each of its meanings, or 0. They are shown where the word stands with its meaning (the dictionary, a card with its
+   answer, page prep), and from 2.0.4 already in the question of the daily study (owner, 25.12.2026). The quiz and the games ask with
+   the plain word, and everything else (the search, the keys of the progress) keeps the plain spelling of data.js. The file is not
+   waited for: the plain word stands until fillNk */
 function nkRow(e) { return e && !e.cn && window.NIKUD ? window.NIKUD[e.i] || 0 : 0; }
 function nkText(e) { const r = nkRow(e); return !r ? e.w : typeof r === 'string' ? r : r.map(x => x[1]).join(' / '); }
 let nkOn = false;
@@ -269,9 +270,10 @@ function getGlossForMode(e, mode) {
   const full = e.cn || e.xe ? e.s : gloss(e);
   if (mode === 'dictionary' || mode === 'study') return full;
   if (mode === 'crossword') return (typeof xwOv === 'function' && xwOv(e)) || (e.cn || e.xe ? e.s : short(e));
-  if (mode === 'quiz') return noParens(full) || full;
+  const plain = e.cn || e.xe ? noParens(full) || full : plainGloss(e.w, full, noParens(full));
+  if (mode === 'quiz') return plain;
   /* speed, pairs */
-  let t = noParens(full) || full;
+  let t = plain;
   const k = t.indexOf(';'); if (k > 0) t = t.slice(0, k).trim();
   if (t.length > 22) { const o = typeof xwOv === 'function' && xwOv(e); if (o) { const c = noParens(o).replace(XW_TAILS, '').trim(); if (c && c.length < t.length) t = c; } }
   if (t.length > CARD_MAX) { const m = t.search(/[,:]/); if (m >= 4 && m <= CARD_MAX) t = t.slice(0, m).trim(); }
@@ -564,17 +566,20 @@ function optionsHtml(q, shown, picked) {
   return '<div class="opts">' + q.opts.map((o, i) => {
     let cls = 'opt' + (q.rev ? ' aram' : '') + (q.e.cn && !q.rev ? ' long' : '');
     if (shown) { if (o === q.e) cls += ' right'; else if (picked === i) cls += ' wrong'; }
-    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(q.rev ? o.w : getGlossForMode(o, q.gmode || 'quiz')) + '</button>';
+    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(q.rev ? o.w : askOf(o, getGlossForMode(o, q.gmode || 'quiz'), true)) + '</button>';
   }).join('') + '</div>';
 }
 /* the meaning asked about on a turned card or a four-answer question (word to recall): as large as a word when it is
    short, smaller as it grows, so a long phrase still fits and the buttons stay on the screen (owner, 30.11.2026) */
 function revCls(t) { const n = String(t).length; return 'word rv' + (n <= 12 ? '' : n <= 26 ? ' md' : ' sm'); }
-function promptHtml(q) {
+/* the meaning as a question or an answer to choose shows it: without the word itself (askGloss in rules.js). The full one comes with the answer */
+function askOf(e, g, options) { return e.cn ? g : askGloss([e.w].concat(e.v || []), g, options); }
+/* nk: the word stands with its vowel points (the daily study) */
+function promptHtml(q, nk) {
   if (q.e.cn) return q.rev ? '<span class="tag">איזה מושג מתאים להגדרה?</span><div class="' + revCls(q.e.s) + '">' + esc(q.e.s) + '</div>'
                            : '<span class="tag">' + esc(TOPICS[q.e.t]) + '</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + esc(q.e.w) + '</div>';
-  return q.rev ? (g => '<span class="tag">איזו מילה מתאימה לפירוש?</span><div class="' + revCls(g) + '">' + esc(g) + '</div>')(getGlossForMode(q.e, 'quiz'))
-               : '<span class="tag">מה הפירוש?</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + esc(q.e.w) + '</div>';
+  return q.rev ? (g => '<span class="tag">איזו מילה מתאימה לפירוש?</span><div class="' + revCls(g) + '">' + esc(g) + '</div>')(askOf(q.e, getGlossForMode(q.e, 'quiz')))
+               : '<span class="tag">מה הפירוש?</span><div class="word' + (q.e.w.length > 14 ? ' md' : '') + '">' + (nk ? vw(q.e) : esc(q.e.w)) + '</div>';
 }
 function pool(scope, list) { list = list || D; return scope === 'learned' ? list.filter(e => S.prog[pid(e)]) : list; }
 function bindSeg(id, cb) { const el = $(id); if (!el) return; el.querySelectorAll('button').forEach(b => { b.onclick = () => cb(b.dataset.v); }); }
@@ -815,4 +820,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { bindFit, fitText, nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };
+export { askOf, bindFit, fitText, nkRow, vw, nkHtml, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, optionsHtml, ordPk, pickDistinct, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, ver, sfLink, sfPage };
