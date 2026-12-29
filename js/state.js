@@ -13,7 +13,7 @@ import { R, layerOff, layerOn } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -289,17 +289,15 @@ function vw(e, study) {
   if (window.NIKUD) return esc(study ? cardWord(e) : nkText(e));
   nkWait(); return '<span data-nk="' + e.i + '"' + (study ? ' data-study' : '') + '>' + esc(e.w) + '</span>';
 }
-/* the answer of a card. how: 'he' the main meaning (each reading beside its own when there are two), 'w' the word, when the question was the meaning and stays above,
-   'both' the word and the meaning in one line. Under it, small, each on its line: what the question left out, the other meanings, the phrases */
+/* the answer of a card. how: 'he' the main meaning (each reading beside its own when there are two), 'both' the word and the meaning in one line.
+   Under it, small, each on its line: the other meanings, the phrases */
 const notes = m => esc(m.t) + (m.note ? ' <small>(' + esc(m.note) + ')</small>' : '');
 const lineHtml = x => '<span>' + (x.k ? '<b' + (x.nk ? ' class="nk"' : '') + '>' + esc(x.kn || x.k) + '</b>: ' : '') + esc(strokes(x.t)) + '</span>';
 function ansInner(e, how) {
   const c = card(e), two = c.ways.length > 1, out = [];
-  if (how === 'w') out.push('<div class="answer"><span class="word md">' + vw(e, true) + '</span></div>');
-  else if (two) out.push('<div class="answer ways">' + c.ways.map(n => '<span><b class="nk">' + esc(n) + '</b>: ' + c.main.filter(m => m.nk === n).map(notes).join('\u00a0/ ') + '</span>').join('') + '</div>');
+  if (two) out.push('<div class="answer ways">' + c.ways.map(n => '<span><b class="nk">' + esc(n) + '</b>: ' + c.main.filter(m => m.nk === n).map(notes).join('\u00a0/ ') + '</span>').join('') + '</div>');
   else out.push('<div class="answer">' + (how === 'both' ? vw(e, true) + ': ' : '') + c.main.map(notes).join('\u00a0/ ') + '</div>');
-  const more = (how === 'w' ? c.ask.left.filter(Boolean).map(t => ({ k: '', t })) : []).concat(c.more);
-  return out.join('') + (more.length ? '<div class="cmeans">' + more.map(lineHtml).join('') + '</div>' : '');
+  return out.join('') + (c.more.length ? '<div class="cmeans">' + c.more.map(lineHtml).join('') + '</div>' : '');
 }
 function ansHtml(e, how) { const h = ansInner(e, how); return window.NIKUD ? h : '<div class="cans" data-cans="' + e.i + '" data-how="' + how + '">' + h + '</div>'; }
 /* a word in the dictionary, open: all its meanings, each reading beside its own */
@@ -308,17 +306,7 @@ function meansHtml(e) {
   const l = (two ? c.ways.map(n => ({ k: n, nk: true, t: c.main.filter(m => m.nk === n).map(m => m.t + (m.note ? ' (' + m.note + ')' : '')).join('; ') })) : c.main.map(m => ({ k: '', t: m.t + (m.note ? ' (' + m.note + ')' : '') }))).concat(c.more);
   return '<span class="cmeans in">' + l.map(lineHtml).join('') + '</span>';
 }
-/* four words to choose from, with their points (2.0.6, the daily study). A word with two readings that stands alone among words of one
-   reading would stand out, right or wrong, so until the answer it shows its first reading only */
-function nkFirst(e) { const c = card(e); return c.ways[0] || nkText(e); }
-function vwOpts(opts, shown) {
-  const one = !shown && opts.filter(o => !o.cn && card(o).ways.length > 1).length === 1;
-  return opts.map(o => !one || o.cn || !window.NIKUD ? vw(o, true) : esc(nkFirst(o)));
-}
 function fillNk() {
-  document.querySelectorAll('.opts').forEach(box => {   /* the points came after the question was drawn */
-    const els = [...box.querySelectorAll('.opt:not([disabled]) [data-nk]')]; if (!els.length) return;
-    vwOpts(els.map(el => D[+el.dataset.nk]), false).forEach((h, i) => { els[i].innerHTML = h; els[i].removeAttribute('data-nk'); }); });
   document.querySelectorAll('[data-nk]').forEach(el => { const e = D[+el.dataset.nk]; el.textContent = 'study' in el.dataset ? cardWord(e) : nkText(e); el.removeAttribute('data-nk'); });
   document.querySelectorAll('[data-cans]').forEach(el => { el.outerHTML = ansInner(D[+el.dataset.cans], el.dataset.how); });
   document.querySelectorAll('[data-means]').forEach(el => { el.outerHTML = meansHtml(D[+el.dataset.means]); });
@@ -669,13 +657,11 @@ function makeCQuestion(c, tough, pool) {
   take(shuffle(CN));
   return { e: c, rev: !!tough && Math.random() < 0.5, opts: shuffle([c].concat(out)) };
 }
-/* nk: the words to choose from stand with their vowel points (the daily study) */
-function optionsHtml(q, shown, picked, nk) {
-  const vws = nk && q.rev && !q.e.cn ? vwOpts(q.opts, shown) : null;
+function optionsHtml(q, shown, picked) {
   return '<div class="opts">' + q.opts.map((o, i) => {
     let cls = 'opt' + (q.rev ? ' aram' : '') + (q.e.cn && !q.rev ? ' long' : '');
     if (shown) { if (o === q.e) cls += ' right'; else if (picked === i) cls += ' wrong'; }
-    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + (vws ? vws[i] : esc(q.rev ? o.w : strokes(getGlossForMode(o, q.gmode || 'quiz')))) + '</button>';
+    return '<button class="' + cls + '" data-i="' + i + '"' + (shown ? ' disabled' : '') + '>' + esc(q.rev ? o.w : strokes(getGlossForMode(o, q.gmode || 'quiz'))) + '</button>';
   }).join('') + '</div>';
 }
 /* the meaning asked about on a turned card or a four-answer question (word to recall): as large as a word when it is

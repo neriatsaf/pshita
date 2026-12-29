@@ -56,7 +56,7 @@ function blocks(l) {
 async function renderEntry(box, id, bind) {
   const head = '<div class="row between"><button class="link start" id="encback">חזרה</button></div>';
   if (id[0] === '@') {
-    const sages = id === '@sages', l = encList(sages), PL = { 'תנא': 'תנאים', 'אמורא': 'אמוראים', 'חכם': 'בין התנאים לאמוראים, ומי שזהותו לא ברורה', 'מושג': 'מושגים', 'מועד': 'מועדים' }, kinds = Object.keys(PL).filter(k => l.some(e => e.kind === k));
+    const sages = id === '@sages', l = encList(sages), PL = { 'תנא': 'תנאים', 'אמורא': 'אמוראים', 'חכם': 'בין התנאים לאמוראים, ומי שזהותו לא ברורה', 'מושג': 'מושגים', 'מועד': 'מועדים', 'דמות': 'דמויות' }, kinds = Object.keys(PL).filter(k => l.some(e => e.kind === k));
     box.innerHTML = head + '<h2 class="etitle">' + (sages ? 'חכמים' : 'סקירות מלאות') + '</h2>' + kinds.map(k => '<div class="dafhead">' + esc(PL[k]) + '</div><div class="enclist bykind">' + l.filter(e => e.kind === k).map(rowHtml).join('') + '</div>').join('');
     $('encback').onclick = goBack; bind(box); return;
   }

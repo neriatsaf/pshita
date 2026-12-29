@@ -208,7 +208,7 @@ function renderCList() {
     (dict.more ? '<div class="dopts"><div class="seg" id="dsort"><button data-v="topic" aria-pressed="' + (cdict.sort === 'topic') + '">לפי נושאים</button><button data-v="daf" aria-pressed="' + (cdict.sort === 'daf') + '">לפי סדר הדפים</button></div>' +
     '<div class="chips" id="dchips"><button class="chip" data-v="-1" aria-pressed="' + (cdict.topic === -1) + '">הכול</button>' +
     TOPICS.map((t, k) => '<button class="chip" data-v="' + k + '" aria-pressed="' + (cdict.topic === k) + '">' + esc(t) + '</button>').join('') + '</div></div>' : '') +
-    (over ? '<button class="mrow" data-enc="@over"><span><b>סקירות מלאות</b>' + over + ' מושגים ומועדים, עם המקורות</span><i>פתיחה ‹</i></button>' : '') +
+    (over ? '<button class="mrow" data-enc="@over"><span><b>סקירות מלאות</b>' + over + ' מושגים, מועדים ודמויות, עם המקורות</span><i>פתיחה ‹</i></button>' : '') +
     '<p class="small muted" id="dcount"></p><div class="list" id="dother"></div>';
   bindHead(renderCList);
   bindSeg('dsort', v => { cdict.sort = v; cdict.open = null; renderCList(); });

@@ -1,6 +1,6 @@
 /* פשיטא: the learn tab: the round of the day, the learning card, page prep (הכנה לדף), the daily hub */
 import './state.js';   /* first: keeps the modules running in order */
-import { pullTabs, glossTxt, strokes, ansHtml, canAsk, mainTxt, askOf, bindFit, fitText, vw, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, revCls, turned, turning, bindSeg, lazyWait, openDpModal } from './state.js';
+import { pullTabs, glossTxt, strokes, ansHtml, mainTxt, bindFit, fitText, vw, extraDue, $, BETA, CN, D, INTERVALS, KNOWN_BOX, KNOWN_RUN, S, SC, ST, TOPICS, afterHtml, altLine, cSource, countLine, dafName, dafNum, esc, exHtml, explainHtml, fsrsOf, grade, hebNum, isDue, isKnown, markKnown, dayRuns, studyDays, PEREKS, ordPk, CORE, newToday, noteAnswer, openProgress, openScope, optionsHtml, pid, promptHtml, save, saveSc, scopeItems, shuffle, srcHtml, stats, studyOk, toast, today, track, turned, turning, bindSeg, lazyWait, openDpModal } from './state.js';
 import { bindNames, drillOn, namesHtml, namesOn, openSearch } from './dict.js';
 import { makeQ } from './quiz.js';
 import { dailyShareText, shareImageCard, shareResult, mmss, openArchive, startXWDaily, xwCardData, xwDailyBoard, xwEdition, xwLoad } from './xw.js';
@@ -306,20 +306,21 @@ function swTip(type, stage, cn) {
   return t ? '<p class="small muted center swtip">' + t + '</p>' : '';
 }
 function wordCls(t) { return 'word' + (t.length > 14 ? ' md' : ''); }
+/* the study asks only from the word to its meaning (owner, 29.12.2026): in the Gemara the word is what one meets. The quiz still asks about words both ways */
+function studyQ(e, tough) { return Object.assign(makeQ(e, tough, null), { rev: false }); }
 function renderSession() {
   const s = ST.session; turned();
   if (s.back) return renderBack();
   if (s.review) return renderSessionReview();
   const item = s.queue[s.pos];
   if (!item) {
-    if (s.missed.length) { s.review = { qs: shuffle(s.missed).map(e => makeQ(e, false, null)), pos: 0, right: 0, stage: 'ask', picked: null }; ST.view.scrollTop = 0; return renderSessionReview(); }
+    if (s.missed.length) { s.review = { qs: shuffle(s.missed).map(e => studyQ(e, false)), pos: 0, right: 0, stage: 'ask', picked: null }; ST.view.scrollTop = 0; return renderSessionReview(); }
     nav('learn', 'done', true); return;
   }
   const e = item.e, p = S.prog[pid(e)], cn = !!e.cn;
   if (!s.mode) {
     s.mode = pickMode(item);
-    if (s.mode.type === 'mcq') s.q = makeQ(e, !!(p && p.b >= 3), null);
-    if (s.mode.type === 'flip') s.rev = !!(p && p.b >= 2 && Math.random() < 0.4) && canAsk(e);
+    if (s.mode.type === 'mcq') s.q = studyQ(e, !!(p && p.b >= 3));
   }
   const m = s.mode; let inner = '';
   if (m.type === 'intro') {
@@ -330,17 +331,15 @@ function renderSession() {
         ansHtml(e, 'he') + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e, 2) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותה</button></div>';
   } else if (m.type === 'flip') {
-    const asked = askOf(e);
-    const front = s.rev ? '<span class="tag">' + (cn ? 'איזה מושג מתאים להגדרה?' : 'איזו מילה מתאימה לפירוש?') + '</span><div class="' + revCls(asked) + '">' + esc(asked) + '</div>'
-                        : '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>';
-    const back = cn ? '<div class="answer">' + (s.rev ? '<span class="word md">' + esc(e.w) + '</span>' : esc(e.s)) + '</div>' + explainHtml(e)
-                    : ansHtml(e, s.rev ? 'w' : 'he') + srcHtml(e) + exHtml(e, 2);
+    const front = '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>';
+    const back = cn ? '<div class="answer">' + esc(e.s) + '</div>' + explainHtml(e)
+                    : ansHtml(e, 'he') + srcHtml(e) + exHtml(e, 2);
     inner = front + (s.stage === 'ask' ? '<button class="btn wide" id="show">הצגת התשובה</button>'
       : back + '<div class="two"><button class="btn bad" id="no">לא ידעתי</button><button class="btn good" id="yes">ידעתי</button></div>') +
       '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>';
   } else {
     const shown = s.stage === 'shown';
-    inner = promptHtml(s.q, true) + optionsHtml(s.q, shown, s.picked, true) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
+    inner = promptHtml(s.q, true) + optionsHtml(s.q, shown, s.picked) + (shown ? afterHtml(e) + '<button class="btn wide" id="next">הבא</button>' : '<div class="knownrow"><button class="link" id="known">כבר מכיר ✓</button></div>');
   }
   ST.view.innerHTML = '<div class="row between"><span class="small muted">' + roundPos(s) + (p ? ' · שלב ' + p.b + ' מתוך 6' : '') + '</span>' + headActs(s.last && s.last.pos < s.pos) + '</div>' +
     '<div class="progress"><i style="width:' + Math.round(s.pos / s.queue.length * 100) + '%"></i></div><section class="card" id="lcard">' + inner + '<i class="swhint"></i></section>' +
@@ -461,7 +460,7 @@ function renderSessionReview() {
   const shown = r.stage === 'shown';
   ST.view.innerHTML = '<div class="row between"><span class="small muted">חזרה על מה שלא ידעת: ' + (r.pos + 1) + ' מתוך ' + r.qs.length + '</span>' + headActs(s.last && !r.pos && !shown) + '</div>' +
     '<div class="progress"><i style="width:' + Math.round(r.pos / r.qs.length * 100) + '%"></i></div>' +
-    '<section class="card">' + promptHtml(q, true) + optionsHtml(q, shown, r.picked, true) +
+    '<section class="card">' + promptHtml(q, true) + optionsHtml(q, shown, r.picked) +
     (shown ? afterHtml(q.e) + '<button class="btn wide" id="next">' + (r.pos + 1 < r.qs.length ? 'הבא' : 'לסיכום') + '</button>' : '') + '</section>';
   bindHead();
   ST.view.querySelectorAll('.opt').forEach(b => { b.onclick = () => {
