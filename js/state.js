@@ -13,7 +13,7 @@ import { R, layerOff, layerOn } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.1.2';
+const VERSION = '2.1.3';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -290,21 +290,24 @@ function vw(e, study) {
   nkWait(); return '<span data-nk="' + e.i + '"' + (study ? ' data-study' : '') + '>' + esc(e.w) + '</span>';
 }
 /* the answer of a card. how: 'he' the main meaning (each reading beside its own when there are two), 'both' the word and the meaning in one line.
-   Under it, small, each on its line: the other meanings, the phrases */
+   Under it, small, each on its line: the literal meaning where it is another, the other meanings, the phrases */
 const notes = m => esc(m.t) + (m.note ? ' <small>(' + esc(m.note) + ')</small>' : '');
 const lineHtml = x => '<span>' + (x.k ? '<b' + (x.nk ? ' class="nk"' : '') + '>' + esc(x.kn || x.k) + '</b>: ' : '') + esc(strokes(x.t)) + '</span>';
+/* the raw literal meaning, only where it is not the meaning shown (LIT in data.js; owner, 29.12.2026); a meaning the reader rewrote stands alone */
+function litOf(e) { return !S.edits[e.w] && (window.LIT || {})[e.w] || ''; }
+function litHtml(e) { const t = litOf(e); return t ? '<span class="lit"><b>מילולית</b>: ' + esc(t) + '</span>' : ''; }
 function ansInner(e, how) {
   const c = card(e), two = c.ways.length > 1, out = [];
   if (two) out.push('<div class="answer ways">' + c.ways.map(n => '<span><b class="nk">' + esc(n) + '</b>: ' + c.main.filter(m => m.nk === n).map(notes).join('\u00a0/ ') + '</span>').join('') + '</div>');
   else out.push('<div class="answer">' + (how === 'both' ? vw(e, true) + ': ' : '') + c.main.map(notes).join('\u00a0/ ') + '</div>');
-  return out.join('') + (c.more.length ? '<div class="cmeans">' + c.more.map(lineHtml).join('') + '</div>' : '');
+  return out.join('') + (c.more.length || litOf(e) ? '<div class="cmeans">' + litHtml(e) + c.more.map(lineHtml).join('') + '</div>' : '');
 }
 function ansHtml(e, how) { const h = ansInner(e, how); return window.NIKUD ? h : '<div class="cans" data-cans="' + e.i + '" data-how="' + how + '">' + h + '</div>'; }
 /* a word in the dictionary, open: all its meanings, each reading beside its own */
 function meansHtml(e) {
   const g = gloss(e), c = cardOf(e.w, g, nkRow(e), '', true), two = c.ways.length > 1;
   const l = (two ? c.ways.map(n => ({ k: n, nk: true, t: c.main.filter(m => m.nk === n).map(m => m.t + (m.note ? ' (' + m.note + ')' : '')).join('; ') })) : c.main.map(m => ({ k: '', t: m.t + (m.note ? ' (' + m.note + ')' : '') }))).concat(c.more);
-  return '<span class="cmeans in">' + l.map(lineHtml).join('') + '</span>';
+  return '<span class="cmeans in">' + l.map(lineHtml).join('') + litHtml(e) + '</span>';
 }
 function fillNk() {
   document.querySelectorAll('[data-nk]').forEach(el => { const e = D[+el.dataset.nk]; el.textContent = 'study' in el.dataset ? cardWord(e) : nkText(e); el.removeAttribute('data-nk'); });
