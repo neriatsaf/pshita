@@ -152,6 +152,8 @@ function fillSearch() {
 }
 /* the empty box: the last searches, the lists, and what stands on the amud in hand */
 const TRY = ['רבי עקיבא', 'מוקצה', 'היכי דמי', 'דעלך סני לחברך לא תעביד'];
+/* an amud can name thirty Sages: the opening page shows the first of them, and a button for the rest */
+const NM_FEW = 8;
 function openHtml() {
   const l = recents().slice(0, 5), mine = prepAt(), favs = D.concat(CN).filter(isFav).length, sages = encNeed(refill) ? enc.encList(true).length : 0;
   const tile = (go, name, n, sub) => '<button class="tile" data-go="' + go + '"><b>' + name + '</b><em>' + (n === null ? '&nbsp;' : n.toLocaleString('en-US')) + '</em><span>' + sub + '</span></button>';
@@ -159,13 +161,13 @@ function openHtml() {
   return '<div class="dopenh"><span class="label">' + (l.length ? 'חיפושים אחרונים' : 'לדוגמה') + '</span>' + (l.length ? '<button class="link" id="dforget">ניקוי</button>' : '') + '</div><div class="chips" id="drecent">' + (l.length ? l : TRY).map(x => '<button class="chip" data-q="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
     '<div class="dopenh"><span class="label">לדפדוף</span></div><div class="tiles">' + tile('l:words', 'מילים וביטויים', DICT_N, 'לפי שכיחות או לפי דף') + (CN.length ? tile('l:concepts', 'מושגים', CN.length, 'לפי נושאים או לפי פרק') : '') +
       (encOff ? '' : tile('enc:@sages', 'חכמים', sages || null, 'תנאים ואמוראים')) + tile('l:fav', 'השמורים שלי', favs, 'כל מה שסומן בכוכב') + '</div>' +
-    (on.length ? '<div class="dopenh"><span class="label">בעמוד שלך, ' + esc(mine.name) + '</span><button class="link" id="dprep">הכנה לדף ‹</button></div><div class="chips" id="dnames">' + namesHtml(on) + '</div>' : '');
+    (on.length ? '<div class="dopenh"><span class="label">בעמוד שלך, ' + esc(mine.name) + '</span><button class="link" id="dprep">הכנה לדף ‹</button></div><div class="chips" id="dnames">' + namesHtml(on.slice(0, NM_FEW)) + (on.length > NM_FEW ? '<button class="chip nm" id="dmore">עוד ' + (on.length - NM_FEW) + '</button>' : '') + '</div>' : '');
 }
 function bindOpen(root) {
   root.querySelectorAll('[data-q]').forEach(b => { b.onclick = () => { setText(b.dataset.q); dict.sent = true; recent(dict.q); fillSearch(); ST.view.scrollTop = 0; }; });
   root.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { dict.open = null; cdict.open = null; dict.limit = DICT_STEP; nav('dict', b.dataset.go); }; });
   const f = $('dforget'), p = $('dprep'); if (f) f.onclick = () => { forget(); fillSearch(); toast('החיפושים האחרונים נמחקו'); }; if (p) p.onclick = () => openPrep();
-  bindNames(root);
+  bindNames(root); const m = $('dmore'); if (m) m.onclick = () => { const b = $('dnames'); b.innerHTML = namesHtml(enc.encOn(prepAt().asked)); bindNames(b); b.children[NM_FEW].focus({ preventScroll: true }); };
 }
 function setText(t) { fresh(t); const el = $('dq'); if (el) { el.value = t; fitText(el); } }
 function renderSearch() {

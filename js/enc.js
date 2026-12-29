@@ -5,7 +5,7 @@ import { norm, searchEntries, stripPrefix } from './rules.js';
 import { $, dafName, esc, loadScript } from './state.js';
 import { goBack } from './main.js';
 
-const SAGE = /^(תנא|אמורא)$/;
+const SAGE = /^(תנא|אמורא|חכם)$/;
 /* names that alone say too little inside a sentence: רב is also "many" and "teacher", רבה is "great" */
 const LONE = /^(רב|רבי|רבה|הלל)$/;
 let NAMES = null, L = null, BY = null, CON = null;
@@ -56,7 +56,7 @@ function blocks(l) {
 async function renderEntry(box, id, bind) {
   const head = '<div class="row between"><button class="link start" id="encback">חזרה</button></div>';
   if (id[0] === '@') {
-    const sages = id === '@sages', l = encList(sages), PL = { 'תנא': 'תנאים', 'אמורא': 'אמוראים', 'מושג': 'מושגים', 'מועד': 'מועדים' }, kinds = Object.keys(PL).filter(k => l.some(e => e.kind === k));
+    const sages = id === '@sages', l = encList(sages), PL = { 'תנא': 'תנאים', 'אמורא': 'אמוראים', 'חכם': 'בין התנאים לאמוראים, ומי שזהותו לא ברורה', 'מושג': 'מושגים', 'מועד': 'מועדים' }, kinds = Object.keys(PL).filter(k => l.some(e => e.kind === k));
     box.innerHTML = head + '<h2 class="etitle">' + (sages ? 'חכמים' : 'סקירות מלאות') + '</h2>' + kinds.map(k => '<div class="dafhead">' + esc(PL[k]) + '</div><div class="enclist bykind">' + l.filter(e => e.kind === k).map(rowHtml).join('') + '</div>').join('');
     $('encback').onclick = goBack; bind(box); return;
   }
@@ -65,8 +65,8 @@ async function renderEntry(box, id, bind) {
   const d = window.ENCB[e.f][id], rel = d.rel.map(r => BY.get(r)).filter(Boolean);
   box.innerHTML = head + '<article class="enc"><header><span class="ek">' + esc(e.kind) + '</span><h2 class="etitle">' + esc(e.w) + '</h2>' +
     (e.alt.length ? '<p class="small muted ealt">נקרא גם: ' + esc(e.alt.join(', ')) + '</p>' : '') + '</header>' +
-    '<p class="esum">' + esc(e.sum) + '</p>' + (d.n ? '<p class="small muted ecount">נזכר במסכת שבת כ־' + d.n[0] + ' פעמים, ב־' + d.n[1] + ' עמודים.</p>' : '') +
-    '<nav class="etoc" aria-label="תוכן הערך">' + d.s.map((s, i) => '<button class="chip" data-to="' + i + '">' + esc(s[0]) + '</button>').join('') + '</nav>' +
+    '<p class="esum">' + esc(e.sum) + '</p>' + (d.n ? '<p class="small muted ecount">נזכר במסכת שבת ' + (d.n[0] === 1 ? 'פעם אחת' : d.n[0] === 2 ? 'פעמיים' : 'כ־' + d.n[0] + ' פעמים') + (d.n[1] > 2 ? ', ב־' + d.n[1] + ' עמודים' : '') + '.</p>' : '') +
+    (d.s.length > 1 ? '<nav class="etoc" aria-label="תוכן הערך">' + d.s.map((s, i) => '<button class="chip" data-to="' + i + '">' + esc(s[0]) + '</button>').join('') + '</nav>' : '') +
     d.s.map((s, i) => '<section id="es' + i + '"><h3>' + esc(s[0]) + '</h3>' + blocks(s[1]) + '</section>').join('') +
     (rel.length ? '<section><h3>ערכים קשורים</h3><div class="enclist">' + rel.map(rowHtml).join('') + '</div></section>' : '') +
     '<p class="small muted enote">הסקירה נכתבה בפשיטא מתוך המקורות המצוינים בה. היא נועדה ללימוד, ולא לפסיקת הלכה.</p></article>';
