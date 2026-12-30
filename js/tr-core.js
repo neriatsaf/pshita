@@ -374,6 +374,30 @@ async function shasSearch(io, tokens) {
   for (const g of got) if (g.score >= best - 0.1 && !out.includes(g.at)) out.push(g.at);
   return { near: true, places: out };
 }
+/* ---------- one word in the whole Talmud (2.1.4) ---------- */
+/* the index of the single words (www/gemara/wx-*, made by tools/make-words.js): a word stands by its exact spelling (trNorm), in the shard of its
+   three last letters, and so beside its forms that begin with joining letters */
+const wordShard = n => shasHash(n.slice(-3), '') & 255;
+const WORD_LEAD = new Set(['ו', 'ד', 'ל', 'ב', 'כ', 'מ', 'ה', 'ש', 'א', 'וד', 'ול', 'וב', 'וכ', 'ומ', 'וה', 'וש', 'דל', 'דב', 'דכ', 'דמ', 'לד', 'בד', 'כד', 'מד', 'אד', 'של', 'שב', 'שה', 'כש', 'מש']);
+/* word n in its shard b: { n how many times, at the amudim, counted from the beginning of the Talmud, forms: [{ w, n }] the same word after joining
+   letters, the most common first }. The forms are not in the number: "מאמר" is not always "אמר" after a letter, and the reader sees each by itself */
+function wordFind(b, n) {
+  const out = { n: 0, at: [], forms: [] }; let p = 0, w = '';
+  const num = () => { let v = 0, m = 1, x; do { x = b[p++]; v += (x & 127) * m; m *= 128; } while (x > 127); return v; };
+  while (p < b.length) {
+    /* the words go by their ends: how many letters are new, at the beginning, and how many are the end of the word before */
+    const own = b[p] >> 4, same = b[p++] & 15; let l = ''; for (let i = 0; i < own; i++) l += String.fromCharCode(0x5D0 + b[p++]);
+    w = l + (same ? w.slice(-same) : ''); const times = num(), pages = num();
+    if (w === n) { out.n = times; for (let i = 0, at = 0; i < pages; i++) out.at.push(at += num()); continue; }
+    if (n.length > 2 && w.endsWith(n) && WORD_LEAD.has(w.slice(0, -n.length))) out.forms.push({ w, n: times });
+    for (let i = 0; i < pages; i++) while (b[p++] > 127);
+  }
+  out.forms.sort((x, y) => y.n - x.n || (x.w < y.w ? -1 : 1)); return out;
+}
+/* the amudim of the index as places for shasAt: the number of the first word of each */
+function wordStarts(start) { return start.flatMap(s => s.slice(0, -1)); }
+/* where word n stands on a page, one place for each segment: [{ s segment, i the word in it, n its words }] */
+function wordOn(page, n) { return page.split('\n').flatMap((t, s) => { const tk = trTokens(t), i = tk.findIndex(x => x.n === n); return i < 0 ? [] : [{ s, i, n: tk.length }]; }); }
 /* what a found place covers, segment by segment: [{ a page, s segment, i0, i1 first and last word in the segment, n its words }] */
 function gemSpans(ix, f) {
   const out = [], same = (x, y) => ix.page[x] === ix.page[y] && ix.seg[x] === ix.seg[y];
@@ -1083,4 +1107,4 @@ function litParts(parts, pre = '') {
   return out;
 }
 
-export { trSage, heAs, heSame, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trEnding, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };
+export { wordFind, wordOn, wordShard, wordStarts, trSage, heAs, heSame, litStart, litAsk, biurTrim, inHebrew, trNot, inVerse, trMaybeVerse, trVerse, verseMark, versesIn, trJoin, biurAt, biurCut, biurFlow, biurLead, biurParts, biurPieces, ctxAround, ctxAt, ctxFold, ctxRead, gemIndex, gemSpans, glossRead, heWords, litParts, shasAlign, shasAt, shasExact, shasFind, shasHash, shasNear, shasPlace, shasPlan, shasSearch, shasStarts, trIndex, trKey, trEnding, trKnow, trLike, trNorm, trOdd, trKin, trLeft, trPlace, trPlain, trRest, trSame, trSenses, trSettle, trShort, trSpell, trTerms, trTokens, trWords, verbPick, verbRead, verbStrip };

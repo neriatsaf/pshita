@@ -2,7 +2,7 @@
    Inside the app its name stays 'dict' */
 import './learn.js';   /* first: keeps the modules running in order */
 import { norm, searchConcepts, searchWords } from './rules.js';
-import { DICT_N, dictOk, bindFit, fitText, glossTxt, vw, meansHtml, $, markEv, BY, BYDAF, CN, CNBYDAF, D, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
+import { DICT_N, dictOk, bindFit, fitText, glossTxt, vw, meansHtml, $, markEv, BY, BYDAF, CN, CNBYDAF, D, ENTRIES, PEREKS, S, ST, TOPICS, altLine, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, dotColor, esc, exHtml, gloss, hebNum, isFav, markKnown, nConcepts, ordPk, recallNow, save, shuffle, stageName, starHtml, toast, track, studyOk } from './state.js';
 import { TERMS, termKey, termOf } from './terms.js';
 import { makeQ } from './quiz.js';
 import { openPrep, prepAt } from './learn.js';
@@ -24,13 +24,13 @@ const DICT_STEP = 80, GROUP = 15, HINT = 'מילה, שם, מושג או משפט
 const dict = { q: '', sort: 'freq', filter: 'all', from: 0, open: null, limit: DICT_STEP, editing: false, more: false, sent: false, places: false, few: {}, one: null };
 const cdict = { sort: 'topic', topic: -1, open: null, editing: false };
 /* the order of the results is in rules.js (searchWords, searchConcepts) */
-const wordSearch = (list, q) => searchWords(list, q, normGloss), conceptSearch = (list, q) => searchConcepts(list, q, c => norm(gloss(c)));
+const wordSearch = (list, q, mark) => searchWords(list, q, normGloss, mark), conceptSearch = (list, q) => searchConcepts(list, q, c => norm(gloss(c)));
 /* the normalized gloss is kept with the entry and made again only when the gloss changes, so a search over thousands of entries stays quick */
 function normGloss(e) { const g = gloss(e); if (e._g !== g) { e._g = g; e._ng = norm(g); } return e._ng; }
 /* a text to look for from another screen (the box on the home screen) */
 function openSearch(q) { fresh(q); dict.sent = true; recent(q); nav('dict'); }
 /* another text: what was open, unfolded or asked for belongs to the text before */
-function fresh(q) { dict.q = q; dict.open = null; cdict.open = null; dict.editing = false; cdict.editing = false; dict.places = false; dict.few = {}; }
+function fresh(q) { dict.q = q; dict.open = null; cdict.open = null; dict.editing = false; cdict.editing = false; dict.places = false; dict.pl = ''; dict.few = {}; }
 /* an entry opened from a translation, on a screen of its own, so "חזרה" leads back to the text */
 function openEntry(e) { dict.one = e; dict.open = e.cn ? null : e.w; cdict.open = e.cn ? e.i : null; dict.editing = false; cdict.editing = false; nav('dict', 'one'); }
 
@@ -77,7 +77,7 @@ function wordItem(e) {
   const open = dict.open === e.w;
   return '<div class="item' + (open ? ' open' : '') + '" data-w="' + esc(e.w) + '"><span class="w">' + vw(e) + dotColor(e) + (e.rare ? '<span class="rare">נדיר</span>' : '') + '</span>' +
     '<span class="n"><b>' + (e.c === 1 ? '<small>הופעה אחת</small>' : (e.x ? '~' : '') + e.c + ' <small>הופעות</small>') + '</b>דף ' + dafShort(e.a) + '</span>' + starHtml(e) +
-    '<span class="m">' + (open ? window.NIKUD ? meansHtml(e) : '<span data-means="' + e.i + '">' + meansHtml(e) + '</span>' : esc(glossTxt(e))) + (S.edits[e.w] ? ' <span class="edited">נערך</span>' : '') + (e.v.length ? '<br><span class="small">' + esc(altLine(e)) + '</span>' : '') + '</span>' + (open ? detailHtml(e) : '') + '</div>';
+    '<span class="m">' + (open ? window.NIKUD ? meansHtml(e) : '<span data-means="' + e.i + '">' + meansHtml(e) + '</span>' : esc(glossTxt(e))) + (S.edits[e.w] ? ' <span class="edited">נערך</span>' : '') + (altLine(e) ? '<span class="small alt">' + esc(altLine(e)) + '</span>' : '') + '</span>' + (open ? detailHtml(e) : '') + '</div>';
 }
 function conceptItem(c) {
   const open = cdict.open === c.i;
@@ -107,8 +107,9 @@ function groupHtml(k, name, rows, html, box) {
 /* what the text is: words, concepts, entries of the encyclopedia, and whether it is a sentence to translate: three words or more that are no entry as they stand, or two that
    nothing holds */
 function find(text) {
-  const q = norm(text), words = wordSearch(D, q), cs = CN.length ? conceptSearch(CN, q) : [], ready = encNeed(refill) || encOff, es = enc ? enc.encFind(q) : [];
-  const same = { words: words.some(e => e.nw === q || e.alt.some(v => v[0] === q)), concepts: cs.some(c => c.nw === q), sages: es.some(e => e.sage && e.k.includes(q)), over: es.some(e => !e.sage && e.k.includes(q)) };
+  const q = norm(text), mark = /[א-ת]["״'׳]{1,2}[א-ת]\s*$/.test(text.trim()), all = wordSearch(ENTRIES, q, mark), short = mark ? all.filter(e => e.ab === q) : [],
+    /* typed as an abbreviation that the dictionary has: only what it stands for */ words = short.length ? short : all, cs = CN.length ? conceptSearch(CN, q) : [], ready = encNeed(refill) || encOff, es = enc ? enc.encFind(q) : [];
+  const same = { words: words.some(e => e.nw === q || e.ab === q || e.alt.some(v => v[0] === q)), concepts: cs.some(c => c.nw === q), sages: es.some(e => e.sage && e.k.includes(q)), over: es.some(e => !e.sage && e.k.includes(q)) };
   const n = q.split(' ').length, exact = same.words || same.concepts || same.sages || same.over, none = !words.length && !cs.length && !es.length;
   return { q, words, cs, es, terms: termRows(text), same, none, ready, long: n > 2 && !exact || n === 2 && none && ready };
 }
@@ -143,7 +144,7 @@ function fillSearch() {
   else {
     box.innerHTML = top ? '<button class="btn wide" id="dtr">תרגום של "' + esc(text) + '"</button>'
       : '<button class="mrow" id="dtr"><span><b>תרגום ומקומות בכל הש״ס</b>' + esc(text) + '</span><i>פתיחה ‹</i></button>';
-    $('dtr').onclick = () => { if (top) dict.sent = true; else dict.places = true; recent(text); fillSearch(); const t = $('trbox'); if (t && !top) t.scrollIntoView({ block: 'start' }); };
+    $('dtr').onclick = () => { dict.pl = ''; /* one box at a time */ if (top) dict.sent = true; else dict.places = true; recent(text); fillSearch(); const t = $('trbox'); if (t && !top) t.scrollIntoView({ block: 'start' }); };
   }
   say(f.none && !f.terms.length && f.ready && !on && !f.long ? EMPTY + ' אפשר לתרגם מכל הש״ס.' : '');
   res.innerHTML = resultsHtml(f);
@@ -170,6 +171,8 @@ function bindOpen(root) {
   bindNames(root); const m = $('dmore'); if (m) m.onclick = () => { const b = $('dnames'); b.innerHTML = namesHtml(enc.encOn(prepAt().asked)); bindNames(b); b.children[NM_FEW].focus({ preventScroll: true }); };
 }
 function setText(t) { fresh(t); const el = $('dq'); if (el) { el.value = t; fitText(el); } }
+/* a word tapped inside the translation box becomes the text of the search, open on its places */
+function openText(t) { setText(t); dict.sent = dict.places = true; recent(t); fillSearch(); const b = $('trbox'); if (b) b.scrollIntoView({ block: 'start' }); }
 function renderSearch() {
   encOff = false;   /* a new visit tries the encyclopedia again */
   ST.view.innerHTML = '<div class="dsearch one"><textarea id="dq" rows="1" maxlength="' + TEXT_MAX + '" aria-label="חיפוש ותרגום" placeholder="' + HINT + '" autocomplete="off" spellcheck="false" enterkeyhint="search">' + esc(dict.q) + '</textarea>' +
@@ -188,7 +191,7 @@ function renderSearch() {
 
 /* ---------- the lists ---------- */
 function dictRows() {
-  return (dict.sort === 'daf' ? BYDAF : D).filter(e => {
+  return (dict.sort === 'daf' ? BYDAF : ENTRIES).filter(e => {
     if (dict.filter === 'words' && e.p) return false;
     if (dict.filter === 'phrases' && !e.p) return false;
     if (dict.filter === 'seen' && !S.prog[e.w]) return false;
@@ -312,7 +315,8 @@ function bindItem(el) {
     const again = [...ST.view.querySelectorAll('#dlist .item, #dother .item')].find(x => x.dataset.w === el.dataset.w && x.dataset.i === el.dataset.i); if (again) again.querySelector('.w').focus({ preventScroll: true });
   };
   el.onclick = ev => {
-    if (ev.target.closest('.detail,.star')) return;
+    /* a button inside that drew itself again is out of the page by now */
+    if (!ev.target.isConnected || ev.target.closest('.detail,.star')) return;
     if (el.dataset.w !== undefined) { dict.open = dict.open === el.dataset.w ? null : el.dataset.w; cdict.open = null; }
     else { const i = +el.dataset.i; cdict.open = cdict.open === i ? null : i; dict.open = null; }
     dict.editing = false; cdict.editing = false; if (!R.sub && dict.q && !el.classList.contains('open')) recent(dict.q); refill();
@@ -360,11 +364,22 @@ function bindCDetail(c) {
   on('dknown', () => { markKnown(c); toast('סומן כמושג ידוע'); refill(); });
   on('dreset', () => { delete S.prog[c.key]; save(); toast('המושג חזר להתחלה'); refill(); });
 }
+/* another form of the expression that the entry tells too (2.1.4: מאי קא משמע לן on the card of קא משמע לן): its own role in the discussion */
+function formsHtml(e) {
+  const own = termOf(e.w, ...e.v);
+  return (e.forms || []).map(f => [f, termOf(f.w)]).filter(x => x[1] && x[1] !== own).map(([f, t]) => '<p class="role"><b>' + esc(f.w) + ':</b> ' + (t.role ? esc(t.role) + '. ' : '') + esc(t.text) + '</p>').join('');
+}
+/* the places of the open word in all the Talmud, inside its own row (2.1.4); a phrase with three dots by its first part, and a joined letter at its end goes */
+function drawPlaces(e) {
+  const box = $('dplbox'), text = e.w.split('...')[0].trim().replace(/ ד$/, ''); box.innerHTML = '<p class="loading">טוען...</p>';
+  import('./translate.js').then(m => { trMod = m; if (box.isConnected) m.renderTranslate(box, text, true); }, () => { box.innerHTML = '<p class="loading">המקומות נטענים מהרשת, וכרגע אין חיבור.</p>'; });
+}
 function detailHtml(e) {
   const p = S.prog[e.w];
   const rc = recallNow(e);
   const term = termOf(e.w, ...e.v);
-  let h = '<div class="detail">' + (term ? roleHtml(term) : '') + '<p class="small muted">' + esc(countLine(e)) + '. לראשונה ב' + dafName(e.a) + '.</p><p class="small muted">' + esc(stageName(e)) + (rc === null ? '' : '. סיכוי לזכור היום: ' + Math.round(rc * 100) + '%') + '</p>' + exHtml(e, true);
+  let h = '<div class="detail">' + (term ? roleHtml(term) : '') + formsHtml(e) + '<p class="small muted">' + esc(stageName(e)) + (rc === null ? '' : '. סיכוי לזכור היום: ' + Math.round(rc * 100) + '%') + '</p>' + exHtml(e, true) +
+    '<button class="mrow in" id="dplaces" aria-expanded="' + (dict.pl === e.w) + '"><span><b>מקומות בכל הש״ס</b></span><i>' + (dict.pl === e.w ? 'סגירה ▴' : 'פתיחה ▾') + '</i></button><div class="trbox" id="dplbox"></div>';
   if (dict.editing) {
     h += '<div class="field"><label for="ded">הפירוש שלך (נשמר רק במכשיר הזה)</label><textarea id="ded">' + esc(gloss(e)) + '</textarea></div>' +
       '<div class="row"><button class="btn" id="dsave">שמירה</button><button class="btn ghost" id="dcancel">ביטול</button>' +
@@ -378,6 +393,8 @@ function detailHtml(e) {
 }
 function bindDetail(det, e) {
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  on('dplaces', () => { dict.pl = dict.pl === e.w ? '' : e.w; if (dict.pl) dict.sent = dict.places = false; refill(); });
+  if (dict.pl === e.w && $('dplbox')) drawPlaces(e);
   on('dedit', () => { dict.editing = true; refill(); const t = $('ded'); if (t) t.focus(); });
   on('dcancel', () => { dict.editing = false; refill(); });
   on('dsave', () => { const v = $('ded').value.trim(); if (v && v !== e.m0) S.edits[e.w] = v; else delete S.edits[e.w]; markEv('edits', e.w, !!S.edits[e.w]); save(); dict.editing = false; toast('הפירוש נשמר'); refill(); });
@@ -386,4 +403,4 @@ function bindDetail(det, e) {
   on('dknown', () => { markKnown(e); toast('סומנה כמילה ידועה'); refill(); });
 }
 
-export { DEL_SVG, bindNames, drillOn, namesHtml, namesOn, openEntry, openSearch, renderDict, roleHtml };
+export { DEL_SVG, bindNames, drillOn, namesHtml, namesOn, openEntry, openSearch, openText, renderDict, roleHtml };

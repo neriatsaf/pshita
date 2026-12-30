@@ -191,7 +191,7 @@ function openPrep(pick, pickSide) {
   const nx = $('pr-next'); if (nx) nx.onclick = () => go(next[0], next[1]);
 }
 /* the folded intro at the end of the home screen (1.18.5); keep it the same as the one in index.html (t53 checks) */
-const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,632 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. לפני השיעור או החברותא אפשר להתכונן לעמוד: רק המילים שעוד לא פגשתם בדפים שלמדתם, בלי המילים השכיחות. יש גם תרגום מארמית לעברית לכל מילה, ביטוי או משפט, וחידון על מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
+const HOME_ABOUT = '<details class="home-about" id="home-about"><summary>מה זה פשיטא?</summary><p>פשיטא היא אפליקציית רשת חינמית מבית ישיבת הגולן ללימוד הארמית של מסכת שבת. במילון 4,541 מילים וביטויים ו־221 מושגים מכל 24 פרקי המסכת, ולכל ערך פירוש קצר, מספר ההופעות במסכת והדף שבו הוא מופיע לראשונה.</p><p>הלימוד בנוי על חזרות מרווחות, כך שכל מילה חוזרת בדיוק כשצריך לחזור עליה. לפני השיעור או החברותא אפשר להתכונן לעמוד: רק המילים שעוד לא פגשתם בדפים שלמדתם, בלי המילים השכיחות. יש גם תרגום מארמית לעברית לכל מילה, ביטוי או משפט, וחידון על מילים, מושגים ותוכן הסוגיות.</p><p>בכל יום מחכים תשחץ יומי, וורדל של מסכת שבת ומשחק "איפה בגמרא?". האפליקציה עובדת גם בלי אינטרנט, וההתקדמות נשמרת במכשיר עם גיבוי בענן לבחירה.</p></details>';
 /* the box on the home screen (owner, 22.12.2026, for the translation; from 2.1.0 for every search). A text that is sent opens the search tab, and a sentence
    its translation: the home screen by itself loads nothing of the Talmud */
 const HOME_TR = '<form class="hometr" id="home-tr"><label for="htr-q">חיפוש ותרגום</label><div class="hometr-row"><textarea id="htr-q" rows="1" maxlength="1500" placeholder="מילה, שם, מושג או משפט" autocomplete="off" spellcheck="false" enterkeyhint="search"></textarea><button class="btn" type="submit">חיפוש</button></div></form>';
@@ -328,7 +328,7 @@ function renderSession() {
       ? '<span class="tag">מושג חדש, ' + esc(TOPICS[e.t]) + '</span><div class="' + wordCls(e.w) + '">' + esc(e.w) + '</div><div class="answer">' + esc(e.s) + '</div>' + explainHtml(e) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותו</button></div>'
       : '<span class="tag">מילה חדשה</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>' +
-        ansHtml(e, 'he') + (e.v.length ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e, 2) +
+        ansHtml(e, 'he') + (altLine(e) ? '<span class="src">' + esc(altLine(e)) + '</span>' : '') + srcHtml(e) + exHtml(e, 2) +
         '<div class="two"><button class="btn ghost" id="known">כבר מכיר ✓</button><button class="btn" id="learn">ללמוד אותה</button></div>';
   } else if (m.type === 'flip') {
     const front = '<span class="tag">' + (cn ? 'מה פירוש המושג?' : 'מה הפירוש?') + '</span><div class="' + wordCls(e.w) + '">' + vw(e, true) + '</div>';

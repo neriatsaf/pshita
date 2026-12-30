@@ -219,9 +219,11 @@ function ranked(list, rank, names, q) {
 }
 /* a hit by the text without its first letter: half a rank more when it is only a part of a word */
 const word = (t, w) => (' ' + t + ' ').includes(' ' + w + ' '), begins = (t, w) => (' ' + t).includes(' ' + w);
-function searchWords(list, q, glossOf) {
+/* mark: the text was typed with the mark of an abbreviation (ש"מ), so a short one is that and not another word */
+function searchWords(list, q, glossOf, mark) {
   const qs = stripPrefix(q), cut = qs !== q;
   return ranked(list, e => {
+    if (e.ab === q) return q.length > 2 || mark ? 0 : 1;
     if (e.nw === q || e.sw === qs || e.nw === qs || e.alt.some(v => v[0] === q || v[1] === qs || v[0] === qs)) return 0;
     if (e.nw.startsWith(q) || !cut && begins(e.sw, q) || e.alt.some(v => v[0].startsWith(q))) return 1;
     if (cut && (word(e.nw, qs) || word(e.sw, qs))) return 1;

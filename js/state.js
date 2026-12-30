@@ -1,7 +1,7 @@
 /* פשיטא: the data of the dictionary, the saved state (aramit-shabbat-v1), helpers, spaced study (FSRS through fsrs.js),
    distractors, what to practise, progress, and the data files loaded after the first screen (LAZY) */
 import { cardOf, cutOut, norm, splitGloss, stripPrefix } from './rules.js';
-import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, dayNum, dayRunsAt, fsrsState, gradeProg, joinTabs, seedStudyDays } from './core.js';
+import { INTERVALS, KNOWN_BOX, KNOWN_RUN, MAX_IVL, addDay, carryRenames, foldEdits, dayNum, dayRunsAt, fsrsState, gradeProg, joinTabs, seedStudyDays } from './core.js';
 import { keepNext, studyMode } from './learn.js';
 import { ctInit, quizItems, restoreTq } from './quiz.js';
 import { bankInit, dailyInit, restoreXw, xwcInit, xwOv } from './xw.js';
@@ -13,7 +13,7 @@ import { R, layerOff, layerOn } from './main.js';
 export const ST = {};
 
 /* ---------- data ---------- */
-const VERSION = '2.1.3';
+const VERSION = '2.1.4';
 /* the public address of the web version, added to every shared result, from the Android app and from the browser alike */
 const APP_URL = 'https://pshita.tsafrir.com/';
 /* where "דיווח על טעות" goes: the email address that receives the reports. The button opens the reader's mail app with the
@@ -31,7 +31,10 @@ function track(name, params) {
   } catch (e) { /* measurement never stops the app */ }
 }
 const STANDALONE = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
-const VARIANTS = window.VARIANTS || {}, ALIASES = window.ALIASES || {};
+const VARIANTS = window.VARIANTS || {}, ALIASES = window.ALIASES || {}, MERGED = window.MERGED || {}, ABBR = window.ABBR || {};
+const carry = () => { const a = foldEdits(S, MERGED, w => BY.get(w) && BY.get(w).m0), b = carryRenames(S, RENAMES); return a || b; };
+/* a merged entry (2.1.4) passes on whatever was saved under it, as a renamed one does */
+const RENAMES = Object.assign({}, ALIASES, MERGED); for (const k in RENAMES) while (MERGED[RENAMES[k]]) RENAMES[k] = MERGED[RENAMES[k]];
 /* the first DECK_CORE entries are the chosen store (three uses or more in the Gemara); the rest is the expanded store of all 24 chapters, rare words included */
 const CORE_N = window.DECK_CORE || window.DECK.length;
 const D = window.DECK.map((r, i) => ({ w: r[0], m0: r[1], c: r[2], a: r[3], x: r[4] || 0, p: r[0].indexOf(' ') >= 0, i, v: VARIANTS[r[0]] || [], pk: r[5] || 0, rare: !!r[6], ext: i >= CORE_N }));
@@ -41,11 +44,16 @@ D.forEach(e => {
   e.alt = e.v.map(x => { const n = norm(x); return [n, n.split(' ').map(stripPrefix).join(' ')]; });
 });
 const BY = new Map(D.map(e => [e.w, e]));
-const WORDS = D.filter(e => !e.p), PHRASES = D.filter(e => e.p);
+/* entries that became one with another (2.1.4, MERGED in data.js): the row keeps its place, for the boards and every index, with into: the entry that tells it now.
+   It is in no list, no study and no search; the search finds the entry by the other form (e.alt) and by its abbreviation (e.ab) */
+for (const k in MERGED) { const e = BY.get(k), to = BY.get(RENAMES[k]); e.into = to; const n = e.nw; if (!to.alt.some(v => v[0] === n)) { to.alt.push([n, e.sw]); (to.forms = to.forms || []).push(e); } }
+for (const k in ABBR) { const e = BY.get(k); e.short = ABBR[k]; e.ab = norm(ABBR[k][0]); }
+const ENTRIES = D.filter(e => !e.into);
+const WORDS = ENTRIES.filter(e => !e.p), PHRASES = ENTRIES.filter(e => e.p);
 WORDS.forEach((e, k) => e.k = k); PHRASES.forEach((e, k) => e.k = k);
 const GROUP = new Map();
 (window.GROUPS || []).forEach(g => g.forEach(w => { if (BY.has(w)) GROUP.set(w, g); }));
-const BYDAF = D.slice().sort((x, y) => x.a - y.a || y.c - x.c);
+const BYDAF = ENTRIES.slice().sort((x, y) => x.a - y.a || y.c - x.c);
 /* where every deck entry appears: a bitmap of the 312 pages, and a bit per chapter (by the exact passage).
    occ.js loads after the first screen (see LAZY below); until then each entry counts only its first page and chapter */
 D.forEach(e => { e.occ = null; e.pkm = 1 << e.pk; });
@@ -91,7 +99,7 @@ function pullTabs() {
   if (!t || typeof t !== 'object') return false;
   const base = JSON.parse(seen || fresh0), m = joinTabs(base, S, t, SYNC && SYNC.mergeState);
   for (const k in S) if (k in m && k !== '_cstat') S[k] = m[k];
-  seen = text; ver++; carryRenames(S, ALIASES);
+  seen = text; ver++; carry();
   /* the choices that live outside S too */
   restoreSc(); restoreTq(); restoreXw(); applyLook();
   return true;
@@ -135,7 +143,7 @@ function launchReset(had) {
 /* spellings merged or corrected in a later version: the progress, the edited gloss, the star and the mistake go over to the
    kept entry (carryRenames, core.js) */
 function migrate() {
-  let changed = carryRenames(S, ALIASES);
+  let changed = carry();
   /* up to version 1.0.7 concepts kept their own quiz record. From 1.0.8 they share the review schedule with the words */
   if (S._cstat) {
     for (const w in S._cstat) {
@@ -172,7 +180,7 @@ function today() { return dayNum(now()); }
 function shuffle(a, rnd) { rnd = rnd || Math.random; a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function sample(a, n) { return shuffle(a).slice(0, n); }
 function pid(e) { return e.cn ? e.key : e.w; }
-const BYID = new Map(); D.forEach(e => BYID.set(e.w, e)); CN.forEach(c => BYID.set(c.key, c));
+const BYID = new Map(); D.forEach(e => BYID.set(e.w, e)); CN.forEach(c => BYID.set(c.key, c)); for (const k in MERGED) BYID.set(k, BY.get(k).into);
 /* glossPure: while the daily crossword is built, personal edits are set aside so every device builds the same board */
 ST.glossPure = false;
 function gloss(e) { return (!ST.glossPure && S.edits[pid(e)]) || e.m0; }
@@ -499,7 +507,11 @@ function dafName(a) { return 'דף\u00a0' + hebNum(dafNum(a)) + (a % 2 ? '\u00a0
 function dafShort(a) { return hebNum(dafNum(a)) + (a % 2 ? ':' : '.'); }
 function ordPk(k) { return ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט', 'י', 'יא', 'יב', 'יג', 'יד', 'טו', 'טז', 'יז', 'יח', 'יט', 'כ', 'כא', 'כב', 'כג', 'כד'][k] || ''; }
 function cSource(c) { return (c.mi ? 'משנה' : 'גמרא') + ', ' + dafName(c.a) + ', פרק ' + ordPk(c.pk) + ' (' + PEREKS[c.pk][0] + ')'; }
-function altLine(e) { return e.v.length ? 'נכתב גם: ' + e.v.join(', ') : ''; }
+/* the other spellings, and the abbreviation the word is printed with (ABBR in data.js, by the quotations of Rashi) */
+function altLine(e) {
+  const a = e.short, t = a ? (a[2] ? '"' + a[2] + '" ' : '') + (a[1] ? 'לרוב נכתב ' : 'נכתב גם ') + a[0] : '';
+  return [t, e.v.length ? 'נכתב גם: ' + e.v.join(', ') : ''].filter(Boolean).join('. ');
+}
 function countLine(e) {
   /* e.x: the count is of the written form, with its other uses (2.1.0: one short line) */
   return (e.c === 1 ? 'פעם אחת' : e.c === 2 ? 'פעמיים' : e.c + ' פעמים') + (e.x ? ', בכל השימושים' : ' במסכת' + (e.ext ? ', במשנה ובגמרא' : ''));
@@ -561,7 +573,7 @@ function markKnown(e) { const t = today(); S.prog[pid(e)] = { b: KNOWN_BOX, d: t
 /* 1.19: an entry the reader put into the reviews by hand (the translation box): due today, with u on it, so it comes up in the
    daily round also when it is outside "מה מתרגלים" (extraDue) */
 function addReview(e) { const t = today(); if (S.prog[pid(e)]) return; S.prog[pid(e)] = { b: 0, d: t, n: 0, x: 0, f: t, u: 1 }; save(); }
-function extraDue(list) { const has = new Set(list); return D.concat(CN).filter(e => { const p = S.prog[pid(e)]; return p && p.u && p.d <= today() && studyOk(e) && !has.has(e); }); }
+function extraDue(list) { const has = new Set(list); return ENTRIES.concat(CN).filter(e => { const p = S.prog[pid(e)]; return p && p.u && p.d <= today() && studyOk(e) && !has.has(e); }); }
 function stageName(e) {
   const p = S.prog[pid(e)]; if (!p) return e.cn ? 'עוד לא נלמד' : 'עוד לא נלמדה';
   if (p.d <= today()) return 'מחכה לחזרה, שלב ' + p.b + ' מתוך 6';
@@ -730,11 +742,11 @@ function kindList(kind) { kind = kind || SC.kind; return kind === 'words' ? D : 
 /* words that are out of study, the quiz, the games and page prep, and stay in the search with whatever was saved of them. NOSTUDY in data.js: the ones the owner named
    (חייב, 24.11.2026; ליה, מאי and the rest, 29.12.2026), NOSTUDY_HE: plain Hebrew (29.12.2026). A word taken off the list is studied again, from where it was */
 const NO_STUDY = new Set((window.NOSTUDY || []).concat(window.NOSTUDY_HE || []));
-function studyOk(e) { return e.cn || !NO_STUDY.has(e.w); }
+function studyOk(e) { return e.cn || !e.into && !NO_STUDY.has(e.w); }
 /* the size of the store in study, the quiz and the progress: the entries that can be studied (owner, 30.11.2026) */
 const STUDY_N = D.filter(studyOk).length;
 /* the size of the dictionary, words out of study included (2.1.0). חייב and מחייב, whose definition is the word itself, were never counted */
-const dictOk = e => e.w !== 'חייב' && e.w !== 'מחייב', DICT_N = D.filter(dictOk).length;
+const dictOk = e => !e.into && e.w !== 'חייב' && e.w !== 'מחייב', DICT_N = D.filter(dictOk).length;
 /* the chosen store as it is studied */
 const CORE = D.slice(0, CORE_N).filter(studyOk);
 function scopeItems(kindOverride) { return kindList(kindOverride).filter(e => studyOk(e) && inScope(e)); }
@@ -924,4 +936,4 @@ function lazyWait(names, fn, args) {
   return true;
 }
 
-export { CORE, DICT_N, dictOk, ansHtml, canAsk, defTxt, mainTxt, card, meansHtml, askOf, glossTxt, strokes, behind, bindFit, fitText, nkRow, vw, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, openDpModal, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, sideways, optionsHtml, ordPk, pickDistinct, pullTabs, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, turned, turning, ver, sfLink, sfPage };
+export { CORE, DICT_N, dictOk, ansHtml, canAsk, defTxt, mainTxt, card, meansHtml, askOf, glossTxt, strokes, behind, bindFit, fitText, nkRow, vw, nkText, nkWait, addReview, extraDue, pickBtn, pickPereks, pickSheet, pkText, MAX_IVL, markEv, STUDY_N, revCls, dayRuns, studyDays, $, APP_URL, BETA, BY, BYDAF, BYID, ENTRIES, CN, CNBYDAF, CORE_N, D, FEEDBACK_EMAIL, INTERVALS, KEY, KINDS, KNOWN_BOX, KNOWN_RUN, NATIVE, PANEL, PEREKS, PHRASES, RAIL, RESET_AT, RESET_KEY, S, SC, STANDALONE, SYNC, TOPICS, VERSION, WDN, WORDS, XWD, XWN, afterHtml, altLine, bare, bindScope, bindSeg, bindStars, cSource, countLine, dafName, dafNum, dafShort, distractors, dotColor, dpBind, dpHtml, dpPkOf, dpRangeBind, dpRangeHtml, esc, exHtml, explainHtml, fsrsOf, getGlossForMode, gloss, grade, hebNum, inScope, isDue, isFav, isKnown, lazyHas, lazyWait, openDpModal, lev, load, loadScript, makeCQuestion, makeQuestion, markKnown, migrate, nConcepts, need, newToday, noParens, noteAnswer, openProgress, openScope, sideways, optionsHtml, ordPk, pickDistinct, pullTabs, pid, pkOf, pool, promptHtml, qCard, recallNow, restoreSc, sameMeaning, sample, save, saveSc, scopeBar, scopeHtml, scopeItems, short, shuffle, srcHtml, stageName, starHtml, stats, stopTimers, studyOk, timers, toast, today, track, turned, turning, ver, sfLink, sfPage };

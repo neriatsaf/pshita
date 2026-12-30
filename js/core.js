@@ -211,6 +211,23 @@ function carryRenames(s, aliases) {
   return changed;
 }
 
+/* the reader's own meaning of an entry that became one with another (2.1.4, window.MERGED) is of its own form, so it does not take the place of the whole
+   meaning there: it goes into its line of the card ("מאי קא משמע לן: ..."), and beside an edit that the other entry has already. glossOf(word): the meaning in
+   the data. Runs before carryRenames, which moves all the rest. A second pass adds nothing, also when an older version sends the same edit again */
+function foldEdits(s, merged, glossOf) {
+  let changed = false; const m = s.edits || {}, ev = s.ev && s.ev.e && typeof s.ev.e === 'object' ? s.ev.e : {};
+  for (const from in merged) {
+    const mine = m[from], to = merged[from]; if (!mine) continue;
+    const base = String(glossOf(to) || ''), line = base.split('; ').find(x => x.startsWith(from + ': ')), told = line ? from + ': ' + mine : mine, now = m[to];
+    if (now && now.includes(told)) { /* it is there */ }
+    else if (now) m[to] = line && now.includes(line) ? now.replace(line, () => told) : now + '; ' + told;
+    else m[to] = line ? base.replace(line, () => told) : mine;
+    const t = Math.max(ev[from] > 0 ? ev[from] : 0, ev[to] > 0 ? ev[to] : 0); if (t) ev[to] = t; else delete ev[to];
+    delete m[from]; delete ev[from]; changed = true;
+  }
+  return changed;
+}
+
 /* ---------- two open tabs ----------
    Every tab holds the whole state in memory, so a tab that saved what it holds wiped what another tab had saved since. Now a
    tab takes in the saved state before it writes (state.js). base: the state both started from; mine: this tab's; theirs: the
@@ -319,4 +336,4 @@ function quizTally(z, ok) {
   return z;
 }
 
-export { answerOf, takeBack, INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRound, dayRunsAt, fsrsState, gradeProg, joinTabs, learnedCount, learnedRange, locMineDaf, locPerekPassages, pickFresh, PREP_MAX, prepWords, pushRecent, quizTally, readBackup, RECENT_MAX, ROUND, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf, urgency };
+export { answerOf, takeBack, INTERVALS, KNOWN_BOX, KNOWN_RUN, LOC_MAX, LOC_N, LOC_NEAR, MAX_IVL, addDay, carryRenames, foldEdits, chapterDafs, chapterPts, cleanBackup, dafPts, dayNum, dayRound, dayRunsAt, fsrsState, gradeProg, joinTabs, learnedCount, learnedRange, locMineDaf, locPerekPassages, pickFresh, PREP_MAX, prepWords, pushRecent, quizTally, readBackup, RECENT_MAX, ROUND, seedStudyDays, wdScore, wdStatsAdd, wdStatsOf, urgency };
